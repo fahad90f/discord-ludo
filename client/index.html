@@ -8,7 +8,23 @@
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='11' fill='%23fff'/%3E%3Crect x='7' y='7' width='11.5' height='11.5' rx='3.6' fill='%23EB4B52'/%3E%3Crect x='21.5' y='7' width='11.5' height='11.5' rx='3.6' fill='%2334B866'/%3E%3Crect x='7' y='21.5' width='11.5' height='11.5' rx='3.6' fill='%233D8BF7'/%3E%3Crect x='21.5' y='21.5' width='11.5' height='11.5' rx='3.6' fill='%23F9C22E'/%3E%3C/svg%3E" />
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- Shown until the game's code takes over. It is drawn with SVG attributes
+           only, so it is visible even if no stylesheet or script has loaded:
+           a black screen inside Discord then means this page was never served. -->
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="100%" preserveAspectRatio="xMidYMid slice"
+           style="position:fixed;inset:0;width:100%;height:100%" role="img" aria-label="Loading Ludo">
+        <rect width="640" height="360" fill="#0b0d13" />
+        <g transform="translate(300 142)">
+          <rect width="40" height="40" rx="11" fill="#fff" />
+          <rect x="7" y="7" width="11.5" height="11.5" rx="3.6" fill="#EB4B52" />
+          <rect x="21.5" y="7" width="11.5" height="11.5" rx="3.6" fill="#34B866" />
+          <rect x="7" y="21.5" width="11.5" height="11.5" rx="3.6" fill="#3D8BF7" />
+          <rect x="21.5" y="21.5" width="11.5" height="11.5" rx="3.6" fill="#F9C22E" />
+        </g>
+        <text x="320" y="208" text-anchor="middle" fill="#9aa3b5" font-family="system-ui, sans-serif" font-size="9">Loading Ludo…</text>
+      </svg>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

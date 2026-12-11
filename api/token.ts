@@ -14,6 +14,7 @@ export default {
       code = undefined;
     }
     const { status, body } = await signIn(code);
+    console.log('[token]', status === 200 ? 'signed in with Discord' : `refused (${status})`);
     return Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
   },
 };

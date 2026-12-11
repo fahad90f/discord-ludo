@@ -40,6 +40,7 @@ function send(ws: WebSocket, message: ServerMessage): void {
 }
 
 function refuse(ws: WebSocket, message: string): void {
+  console.log('[join] refused:', message);
   send(ws, { type: 'error', message, fatal: true });
   ws.close();
 }
@@ -106,7 +107,10 @@ export function serve(wss: WebSocketServer): void {
           return;
         }
         if (joined === 'full') refuse(ws, 'This room is full.');
-        else if (joined !== 'closed') session = joined;
+        else if (joined !== 'closed') {
+          session = joined;
+          console.log('[join] a player joined a room');
+        }
       } catch (error) {
         logError('join')(error);
         refuse(ws, 'Could not sign you in.');

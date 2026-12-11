@@ -3,7 +3,7 @@ import './styles.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
-import { identify } from './lib/discord';
+import { apiBase, identify, insideDiscord } from './lib/discord';
 import { connect } from './lib/net';
 import { getState, receive, setState } from './lib/store';
 
@@ -12,6 +12,10 @@ createRoot(document.getElementById('root')!).render(
     <App />
   </StrictMode>,
 );
+
+// Leaves a line in the server log saying the game's code started, and where.
+// It carries nothing about the player.
+fetch(`${apiBase}/api/health?boot=${insideDiscord ? 'discord' : 'web'}`).catch(() => {});
 
 // Sign in (through Discord when running as an Activity) and join the room.
 identify()
