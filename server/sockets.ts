@@ -82,6 +82,11 @@ export function serve(wss: WebSocketServer): void {
           refuse(ws, 'The game server has no database yet. Add Redis to the Vercel project (REDIS_URL).');
           return;
         }
+        if (!ALLOW_GUESTS && typeof message.accessToken !== 'string') {
+          // Opened in a plain browser tab while only Discord sign-in is allowed.
+          refuse(ws, 'This game opens inside Discord. Start it from the Activities button in a voice channel.');
+          return;
+        }
         const profile = await identify(message);
         const roomId = profile ? roomIdFor(profile, message.room) : '';
         if (!profile || roomId === '') {
