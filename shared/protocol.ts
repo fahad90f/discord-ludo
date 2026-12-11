@@ -1,6 +1,6 @@
 /** Messages exchanged over the WebSocket, as JSON. */
 
-import type { GameEvent, GameState, Rules } from './rules';
+import type { GameEvent, GameState, Rules } from './rules.js';
 
 export const COLOR_IDS = ['red', 'blue', 'green', 'yellow', 'purple', 'orange'] as const;
 export type ColorId = (typeof COLOR_IDS)[number];
@@ -21,6 +21,12 @@ export interface Member {
 
 export interface RoomSnapshot {
   id: string;
+  /**
+   * Counts the changes players were told about. Several server instances can
+   * relay the same change, so clients drop any message that is not newer than
+   * what they already have.
+   */
+  seq: number;
   hostId: string;
   members: Member[];
   rules: Rules;
@@ -57,8 +63,12 @@ export type ClientMessage =
   | { type: 'lobby' };
 
 export type ServerMessage =
-  /** First message after a successful join: a full reset of client state. */
-  | { type: 'welcome'; you: string; room: RoomSnapshot }
+  /**
+   * First message after a successful join: a full reset of client state.
+   * `renew` asks the client to open a fresh connection after that many
+   * milliseconds, on hosts that cut connections off after a fixed time.
+   */
+  | { type: 'welcome'; you: string; room: RoomSnapshot; renew?: number }
   /** The room changed. `events` describe game actions since the last message. */
   | { type: 'state'; room: RoomSnapshot; events: GameEvent[] }
   | { type: 'error'; message: string; fatal?: boolean };

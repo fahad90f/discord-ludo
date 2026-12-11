@@ -5,6 +5,7 @@ Ludo for 2 to 6 players, built as a [Discord Activity](https://docs.discord.com/
 - **2–4 players** play on the classic cross-shaped board, **5–6 players** on a six-arm board. The board is chosen from the number of players when the game starts.
 - The server owns the game: it rolls the dice, checks every move and runs the turn timer, so nobody can cheat from the browser.
 - Bots can fill empty seats, and take over for a player who disconnects or stops responding.
+- It deploys to [Vercel](https://vercel.com) as it is: the client is static files, the server is three Vercel Functions, and games are kept in Redis.
 - It also runs in a normal browser tab without Discord, which is how you develop and test it.
 
 ## Rules
@@ -27,7 +28,7 @@ Each roll or move has a 20 second timer. When it runs out the move is made for y
 
 ## Run it locally
 
-Requires Node 20 or newer.
+Requires Node 22 or 24.
 
 ```bash
 npm install
@@ -39,45 +40,68 @@ npm run dev
 
 Open <http://localhost:5173> in two or more tabs. Without Discord credentials the server lets you in as a guest, one player per tab. `?name=Sam` sets your name and `?room=abc` picks the room.
 
-## Set it up as a Discord Activity
+Locally the games are kept in the server's memory, so nothing else needs installing. Set `REDIS_URL` in `.env` if you want to run it against Redis the way Vercel does.
 
-1. In the [Discord Developer Portal](https://discord.com/developers/applications) create an application.
-2. Under **OAuth2**, copy the **Client ID**, reset and copy the **Client Secret**, and add `https://127.0.0.1` as a redirect URI (Discord requires one; it is not used).
-3. Copy `.env.example` to `.env` and fill in both values:
+## Deploy to Vercel
+
+1. In Vercel choose **Add New → Project** and import this repository. The build settings come from `vercel.json`; leave them as they are.
+2. Give the project a Redis database: open the project's **Storage** tab, create an **Upstash for Redis** database from the Marketplace and connect it to the project. That adds `REDIS_URL` to the project's environment variables.
+3. Under **Settings → Environment Variables** add the two Discord values (see the next section):
 
    ```
    VITE_DISCORD_CLIENT_ID=your client id
    DISCORD_CLIENT_SECRET=your client secret
    ```
 
-4. Build and start the server:
+4. Redeploy, so the build picks the variables up. The client ID is compiled into the client.
+5. Open `https://<your-project>.vercel.app/api/health`. It should answer `"ok": true, "store": "redis", "discord": true`.
 
-   ```bash
-   npm run build
-   ```
+Things to know:
 
-   ```bash
-   npm start
-   ```
+- **Use the production address** (`<your-project>.vercel.app` or your own domain) for Discord. Preview deployments sit behind a Vercel login by default, which Discord cannot get past.
+- **WebSockets need Fluid compute**, which is on by default for new Vercel projects (Settings → Functions).
+- **Guests are switched off** once the Discord variables are set. Set `ALLOW_GUESTS=true` if you also want to open the Vercel address in a plain browser tab to test.
+- Vercel closes a WebSocket when its function reaches the maximum duration: 300 seconds, the most the Hobby plan allows. The game hides this: after 220 seconds the client opens a second connection, joins with it, and drops the old one. On a paid plan you can raise `maxDuration` in `vercel.json` and set `SOCKET_RENEW_SECONDS` to a little less.
 
-5. Discord needs a public HTTPS address for it. For testing, a tunnel is enough:
+## Set it up as a Discord Activity
 
-   ```bash
-   cloudflared tunnel --url http://localhost:3001
-   ```
-
-6. Under **Activities → Settings**, enable Activities. Under **Activities → URL Mappings**, map the root prefix `/` to the tunnel's host name (without `https://`).
-7. In Discord, turn on Developer Mode (User Settings → Advanced), join a voice channel, open the Activities launcher and start your app.
-
-The client ID is compiled into the client, so rebuild after changing `.env`.
+1. In the [Discord Developer Portal](https://discord.com/developers/applications) create an application.
+2. Under **OAuth2**, copy the **Client ID**, reset and copy the **Client Secret**, and add `https://127.0.0.1` as a redirect URI (Discord requires one; it is not used). These are the two values for step 3 above.
+3. Under **Activities → Settings**, enable Activities. Under **Activities → URL Mappings**, map the root prefix `/` to your Vercel address, without `https://` (for example `discord-ludo.vercel.app`).
+4. In Discord, turn on Developer Mode (User Settings → Advanced), join a voice channel, open the Activities launcher and start your app.
 
 Discord's own walkthrough of these steps: <https://docs.discord.com/developers/activities/building-an-activity>
 
-## Deploying
+### Trying it in Discord before deploying
 
-`npm run build` produces one Node server (`dist/server/index.js`) that serves both the game and the built client. Host it anywhere that supports WebSockets and long-running processes, set the three variables from `.env.example`, and point the Activity's `/` URL mapping at it.
+Put the two Discord values in `.env` (copy `.env.example`), then build and start the server on your own machine:
 
-Games live in the server's memory, so run a single instance. A restart ends the games in progress.
+```bash
+npm run build
+```
+
+```bash
+npm start
+```
+
+Discord needs a public HTTPS address, and a tunnel provides one:
+
+```bash
+cloudflared tunnel --url http://localhost:3001
+```
+
+Map `/` to the tunnel's host name instead of the Vercel address. Rebuild after changing `.env`.
+
+## How it runs on Vercel
+
+A Vercel Function is not one long-lived server. Several instances can run at once, two players in the same room can be connected to different ones, and an instance can go away at any moment. So nothing about a game is kept in a server's memory:
+
+- **A room is one JSON document in Redis.** Every action is "load the room, apply the change, save it if nobody else saved first". The save and the announcement of what changed are one atomic step, so every instance hears every change in the same order.
+- **Each instance passes announcements on** to the sockets connected to it. Changes are numbered, and clients ignore any number they have already seen.
+- **The turn clock is a time stored in the room.** Every instance with a player in the room sets a timer for it. The first to act carries out the bot move or the timeout; the others find it already done.
+- **Instances vouch for their connections** every 25 seconds. If one stops (it crashed, or was shut down), the others notice within about a minute and a half, mark its players as disconnected and play on for them.
+
+`npm start` runs the very same code as one ordinary Node server, on any host with WebSockets. With `REDIS_URL` set you can run several of those side by side; without it, games live in that one process and end when it restarts.
 
 ## How it is put together
 
@@ -88,15 +112,24 @@ shared/   Rules engine and board layout, used by both sides
   bot.ts       move choice for bots and timed-out players
   protocol.ts  WebSocket messages
   timing.ts    animation lengths, so the server can wait for the client
-server/   Express + ws
-  index.ts     token exchange, static files, sockets
-  room.ts      lobby, turn timer, bots, reconnects
+server/   The game server
+  room.ts      lobby, turn clock, bots, reconnects: pure functions on a room's state
+  hub.ts       one instance's sockets, and how it shares rooms with the others
+  store.ts     where rooms are kept: the interface, and the in-memory version
+  redis.ts     the Redis version
+  sockets.ts   WebSocket handling: sign-in, message limits, heartbeat
+  auth.ts      Discord sign-in and guests
   discord.ts   the two calls made to Discord
+  index.ts     all of it as one Node server, for `npm run dev` and `npm start`
+api/      The same server as Vercel Functions
+  ws.ts        the WebSocket endpoint
+  token.ts     Discord code exchange
+  health.ts    shows how the deployment is configured
 client/   React + Vite
   src/board/   the board is one SVG, generated for any number of arms
   src/lib/     state, the animation queue, networking, sound
   src/ui/      lobby, game screen, dice, results
-tests/    rules engine tests, including full simulated games
+tests/    rules, rooms across several server instances, and the stores
 ```
 
 Inside Discord the client signs in through the Embedded App SDK, sends the resulting code to `POST /api/token`, and joins the room named after the activity instance. The server asks Discord who the access token belongs to rather than trusting an id from the browser.
@@ -108,5 +141,13 @@ Inside Discord the client signs in through the Embedded App SDK, sends the resul
 | `npm run dev`       | Server and Vite dev server with hot reload           |
 | `npm run build`     | Type-check, then build the client and the server     |
 | `npm start`         | Run the built server                                 |
-| `npm test`          | Run the rules engine tests                           |
+| `npm test`          | Run the tests                                        |
 | `npm run typecheck` | Type-check only                                      |
+
+Vercel does not use `npm run build`; it runs `vite build` for the client and compiles the files in `api/` itself.
+
+The Redis tests are skipped unless you point them at a server:
+
+```bash
+TEST_REDIS_URL=redis://localhost:6379 npm test
+```

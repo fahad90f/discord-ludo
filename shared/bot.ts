@@ -3,8 +3,8 @@
  * disconnected. A simple scoring of each legal move; not a search.
  */
 
-import { YARD, homeStep, isSafeIndex, lastTrackStep, trackIndex, trackLength } from './board';
-import { type GameState, destination } from './rules';
+import { YARD, homeStep, isSafeIndex, lastTrackStep, trackIndex, trackLength } from './board.js';
+import { type GameState, destination } from './rules.js';
 
 /** Number of opposing tokens that could reach `index` with one roll. */
 function threats(state: GameState, p: number, index: number): number {

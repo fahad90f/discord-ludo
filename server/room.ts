@@ -1,21 +1,19 @@
 /**
- * One game room: the lobby, the running game, its turn timer and its bots.
- * A room maps to one Discord Activity instance (everyone who opened the
+ * The rules of a room: the lobby, the running game, its turn clock and its
+ * bots. A room maps to one Discord Activity instance (everyone who opened the
  * activity in the same channel shares it).
+ *
+ * Everything here works on a plain RoomState that is stored as JSON, because
+ * on a serverless host any server instance may handle the next message. This
+ * file keeps no timers and talks to nothing: each function changes the state
+ * it is given and returns the game events that resulted. The hub loads the
+ * state, calls one of these, and saves it.
  */
 
 import { randomInt } from 'node:crypto';
-import type { WebSocket } from 'ws';
-import { MAX_PLAYERS, MIN_PLAYERS, armsFor, seatsFor } from '../shared/board';
-import { chooseMove } from '../shared/bot';
-import {
-  COLOR_IDS,
-  type ClientMessage,
-  type ColorId,
-  type Member,
-  type RoomSnapshot,
-  type ServerMessage,
-} from '../shared/protocol';
+import { MAX_PLAYERS, MIN_PLAYERS, armsFor, seatsFor } from '../shared/board.js';
+import { chooseMove } from '../shared/bot.js';
+import { COLOR_IDS, type ClientMessage, type ColorId, type RoomSnapshot } from '../shared/protocol.js';
 import {
   DEFAULT_RULES,
   type GameEvent,
@@ -25,17 +23,25 @@ import {
   applyRoll,
   createGame,
   distinctMoves,
-} from '../shared/rules';
-import { animationTime } from '../shared/timing';
+} from '../shared/rules.js';
+import { animationTime } from '../shared/timing.js';
 
 /** Time a player has for each roll or move before it is played for them. */
-const TURN_MS = 20_000;
+export const TURN_MS = 20_000;
 /** After this many timeouts in a row a player is switched to auto-play. */
 const AUTO_AFTER_MISSES = 2;
 const BOT_ROLL_MS = 650;
 const BOT_MOVE_MS = 550;
 /** How long an abandoned game is kept so players can come back to it. */
-const ABANDONED_GAME_MS = 5 * 60_000;
+export const ABANDONED_GAME_MS = 5 * 60_000;
+/** How long an empty lobby is kept, so a dropped connection does not reset it. */
+export const EMPTY_LOBBY_MS = 60_000;
+/**
+ * A connection no server has vouched for in this long is taken to be gone.
+ * Servers vouch for theirs every HEARTBEAT_MS, so this allows two misses.
+ */
+export const STALE_MS = 70_000;
+export const HEARTBEAT_MS = 25_000;
 const MAX_MEMBERS = 40;
 
 const BOT_NAMES = ['Pip', 'Dot', 'Ace', 'Juno', 'Miso', 'Rook'];
@@ -46,369 +52,417 @@ export interface Profile {
   avatar: string | null;
 }
 
-interface MemberState extends Profile {
+export interface MemberState extends Profile {
   color: ColorId;
   isBot: boolean;
   seated: boolean;
   auto: boolean;
   /** Turn timeouts in a row. */
   missed: number;
-  sockets: Set<WebSocket>;
+  /** Open connections: connection id -> when its server last vouched for it. */
+  conns: Record<string, number>;
 }
 
-export function send(ws: WebSocket, message: ServerMessage): void {
-  if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(message));
+export interface RoomState {
+  id: string;
+  /** When this room was created. Tells a room apart from a later one with the same id. */
+  born: number;
+  /** Counts the changes players were told about; see RoomSnapshot.seq. */
+  seq: number;
+  hostId: string;
+  rules: Rules;
+  game: GameState | null;
+  gameNo: number;
+  botCount: number;
+  members: MemberState[];
+  /**
+   * When the next automatic action is due: a bot's move, or the end of a
+   * player's turn timer (`timeout`). null while nothing is waiting, which
+   * includes the whole time nobody is connected.
+   */
+  due: { at: number; timeout: boolean } | null;
 }
 
-export class Room {
-  private readonly members = new Map<string, MemberState>();
-  private hostId = '';
-  private rules: Rules = { ...DEFAULT_RULES };
-  private game: GameState | null = null;
-  private gameNo = 0;
-  private turnTimer: NodeJS.Timeout | null = null;
-  private turnDeadline: number | null = null;
-  private closeTimer: NodeJS.Timeout | null = null;
-  private botCount = 0;
+/** A connection held by one server, as it reports it when vouching. */
+export interface Held {
+  memberId: string;
+  conn: string;
+  born: number;
+}
 
-  constructor(
-    readonly id: string,
-    private readonly onEmpty: () => void,
-  ) {}
+export function createRoom(id: string, now: number): RoomState {
+  return {
+    id,
+    born: now,
+    seq: 0,
+    hostId: '',
+    rules: { ...DEFAULT_RULES },
+    game: null,
+    gameNo: 0,
+    botCount: 0,
+    members: [],
+    due: null,
+  };
+}
 
-  // ----- membership ---------------------------------------------------------
+// ----- membership -------------------------------------------------------------
 
-  join(profile: Profile, ws: WebSocket): boolean {
-    let member = this.members.get(profile.id);
-    if (!member) {
-      if (this.members.size >= MAX_MEMBERS) return false;
-      member = {
-        ...profile,
-        color: this.freeColor() ?? COLOR_IDS[0],
-        isBot: false,
-        // Newcomers take a seat if one is free; otherwise they watch.
-        seated: this.seated().length < MAX_PLAYERS,
+/** Add a connection for this person. False if the room is full. */
+export function join(room: RoomState, profile: Profile, conn: string, now: number): boolean {
+  let member = find(room, profile.id);
+  if (!member) {
+    if (room.members.length >= MAX_MEMBERS) return false;
+    member = {
+      ...profile,
+      color: freeColor(room) ?? COLOR_IDS[0],
+      isBot: false,
+      // Newcomers take a seat if one is free; otherwise they watch.
+      seated: seated(room).length < MAX_PLAYERS,
+      auto: false,
+      missed: 0,
+      conns: {},
+    };
+    room.members.push(member);
+  } else {
+    member.name = profile.name;
+    member.avatar = profile.avatar;
+  }
+  attach(room, member, conn, now);
+  return true;
+}
+
+function attach(room: RoomState, member: MemberState, conn: string, now: number): void {
+  const wasAway = !online(member);
+  member.conns[conn] = now;
+  ensureHost(room);
+  // The game is paused while nobody is connected, and an absent player's
+  // turn is played for them: either way the turn clock starts afresh.
+  if (room.game && (!room.due || (wasAway && isCurrent(room, member.id)))) schedule(room, [], now);
+}
+
+export function leave(room: RoomState, memberId: string, conn: string, now: number): void {
+  const member = find(room, memberId);
+  if (!member || !(conn in member.conns)) return;
+  delete member.conns[conn];
+  if (!online(member)) departed(room, member, now);
+}
+
+/** A member's last connection is gone. */
+function departed(room: RoomState, member: MemberState, now: number): void {
+  // Players stay listed until the game is over so they can reconnect and so
+  // the result screen can still name them. Everyone else just leaves.
+  const inGame = room.game?.players.some((p) => p.id === member.id) ?? false;
+  if (!inGame) room.members = room.members.filter((m) => m !== member);
+
+  if (!hasHuman(room)) {
+    room.due = null;
+    return;
+  }
+  ensureHost(room);
+  if (isCurrent(room, member.id)) schedule(room, [], now);
+}
+
+/**
+ * Drop connections whose server stopped vouching for them: it crashed, or was
+ * shut down without a chance to say goodbye.
+ */
+export function prune(room: RoomState, now: number): void {
+  for (const member of [...room.members]) {
+    let dropped = false;
+    for (const [conn, seen] of Object.entries(member.conns)) {
+      if (now - seen > STALE_MS) {
+        delete member.conns[conn];
+        dropped = true;
+      }
+    }
+    if (dropped && !online(member)) departed(room, member, now);
+  }
+}
+
+/**
+ * A server vouches for the connections it holds. Returns the ones that no
+ * longer belong here (the room was lost, or their member is gone): those
+ * clients have to join again.
+ */
+export function touch(room: RoomState, held: Held[], now: number): string[] {
+  const orphans: string[] = [];
+  for (const { memberId, conn, born } of held) {
+    const member = born === room.born ? find(room, memberId) : undefined;
+    if (!member) orphans.push(conn);
+    else if (conn in member.conns) member.conns[conn] = now;
+    else attach(room, member, conn, now);
+  }
+  return orphans;
+}
+
+// ----- messages ---------------------------------------------------------------
+
+export function handle(room: RoomState, memberId: string, message: ClientMessage, now: number): GameEvent[] {
+  const member = find(room, memberId);
+  if (!member) return [];
+  const isHost = memberId === room.hostId;
+  const inLobby = room.game === null;
+
+  switch (message.type) {
+    case 'roll': {
+      if (!room.game || room.game.phase !== 'roll' || !isCurrent(room, memberId)) return [];
+      active(member);
+      return roll(room, now);
+    }
+    case 'move': {
+      const game = room.game;
+      if (!game || game.phase !== 'move' || !isCurrent(room, memberId)) return [];
+      if (!game.movable.includes(message.token)) return [];
+      active(member);
+      return advance(room, applyMove(game, message.token), now);
+    }
+    case 'resume': {
+      if (!member.auto && member.missed === 0) return [];
+      active(member);
+      if (isCurrent(room, memberId)) schedule(room, [], now);
+      return [];
+    }
+    case 'color': {
+      if (!inLobby || !member.seated || !COLOR_IDS.includes(message.color)) return [];
+      if (seated(room).some((m) => m !== member && m.color === message.color)) return [];
+      member.color = message.color;
+      return [];
+    }
+    case 'seat': {
+      const want = message.seated === true;
+      if (!inLobby || member.seated === want) return [];
+      if (want) {
+        if (seated(room).length >= MAX_PLAYERS) return [];
+        const taken = seated(room).some((m) => m.color === member.color);
+        if (taken) member.color = freeColor(room) ?? member.color;
+      }
+      member.seated = want;
+      return [];
+    }
+    case 'rules': {
+      if (!isHost || !inLobby) return [];
+      const r = message.rules;
+      if (
+        typeof r?.safeSquares !== 'boolean' ||
+        typeof r.blockades !== 'boolean' ||
+        typeof r.bonusRolls !== 'boolean'
+      ) {
+        return [];
+      }
+      room.rules = { safeSquares: r.safeSquares, blockades: r.blockades, bonusRolls: r.bonusRolls };
+      return [];
+    }
+    case 'addBot': {
+      if (!isHost || !inLobby || seated(room).length >= MAX_PLAYERS) return [];
+      const color = freeColor(room);
+      if (!color) return [];
+      const used = new Set(room.members.map((m) => m.name));
+      const name = BOT_NAMES.find((n) => !used.has(n)) ?? `Bot ${room.botCount + 1}`;
+      room.members.push({
+        id: `bot:${++room.botCount}`,
+        name,
+        avatar: null,
+        color,
+        isBot: true,
+        seated: true,
         auto: false,
         missed: 0,
-        sockets: new Set(),
-      };
-      this.members.set(profile.id, member);
-    } else {
-      member.name = profile.name;
-      member.avatar = profile.avatar;
+        conns: {},
+      });
+      return [];
     }
-    const wasAway = member.sockets.size === 0;
-    member.sockets.add(ws);
-
-    if (this.closeTimer) {
-      clearTimeout(this.closeTimer);
-      this.closeTimer = null;
+    case 'removeBot': {
+      const bot = find(room, message.id);
+      if (!isHost || !inLobby || !bot?.isBot) return [];
+      room.members = room.members.filter((m) => m !== bot);
+      return [];
     }
-    this.ensureHost();
-    // The game is paused while nobody is connected, and an absent player's
-    // turn is played for them: either way the turn clock starts afresh.
-    if (this.game && (!this.turnTimer || (wasAway && this.isCurrent(member.id)))) this.schedule([]);
-
-    send(ws, { type: 'welcome', you: member.id, room: this.snapshot() });
-    this.broadcast([], ws);
-    return true;
-  }
-
-  leave(memberId: string, ws: WebSocket): void {
-    const member = this.members.get(memberId);
-    if (!member) return;
-    member.sockets.delete(ws);
-    if (member.sockets.size > 0) return;
-
-    // Players stay listed until the game is over so they can reconnect and so
-    // the result screen can still name them. Everyone else just leaves.
-    const inGame = this.game?.players.some((p) => p.id === memberId) ?? false;
-    if (!inGame) this.members.delete(memberId);
-
-    if (!this.hasConnectedHuman()) {
-      this.clearTurnTimer();
-      const wait = this.game && this.game.phase !== 'over' ? ABANDONED_GAME_MS : 0;
-      this.closeTimer = setTimeout(() => this.onEmpty(), wait);
-      return;
+    case 'start': {
+      // From the lobby, or straight from the result screen for a rematch.
+      if (!isHost || (room.game && room.game.phase !== 'over')) return [];
+      return start(room, now);
     }
-
-    this.ensureHost();
-    if (this.isCurrent(memberId)) this.schedule([]);
-    this.broadcast();
-  }
-
-  dispose(): void {
-    this.clearTurnTimer();
-    if (this.closeTimer) clearTimeout(this.closeTimer);
-  }
-
-  // ----- messages -----------------------------------------------------------
-
-  handle(memberId: string, message: ClientMessage): void {
-    const member = this.members.get(memberId);
-    if (!member) return;
-    const isHost = memberId === this.hostId;
-    const inLobby = this.game === null;
-
-    switch (message.type) {
-      case 'roll': {
-        if (!this.game || this.game.phase !== 'roll' || !this.isCurrent(memberId)) return;
-        this.active(member);
-        this.roll();
-        return;
-      }
-      case 'move': {
-        const game = this.game;
-        if (!game || game.phase !== 'move' || !this.isCurrent(memberId)) return;
-        if (!game.movable.includes(message.token)) return;
-        this.active(member);
-        this.advance(applyMove(game, message.token));
-        return;
-      }
-      case 'resume': {
-        if (!member.auto && member.missed === 0) return;
-        this.active(member);
-        if (this.isCurrent(memberId)) this.schedule([]);
-        this.broadcast();
-        return;
-      }
-      case 'color': {
-        if (!inLobby || !member.seated || !COLOR_IDS.includes(message.color)) return;
-        if (this.seated().some((m) => m !== member && m.color === message.color)) return;
-        member.color = message.color;
-        this.broadcast();
-        return;
-      }
-      case 'seat': {
-        if (!inLobby || member.seated === message.seated) return;
-        if (message.seated) {
-          if (this.seated().length >= MAX_PLAYERS) return;
-          const taken = this.seated().some((m) => m.color === member.color);
-          if (taken) member.color = this.freeColor() ?? member.color;
-        }
-        member.seated = message.seated;
-        this.broadcast();
-        return;
-      }
-      case 'rules': {
-        if (!isHost || !inLobby) return;
-        const r = message.rules;
-        if (
-          typeof r?.safeSquares !== 'boolean' ||
-          typeof r.blockades !== 'boolean' ||
-          typeof r.bonusRolls !== 'boolean'
-        ) {
-          return;
-        }
-        this.rules = { safeSquares: r.safeSquares, blockades: r.blockades, bonusRolls: r.bonusRolls };
-        this.broadcast();
-        return;
-      }
-      case 'addBot': {
-        if (!isHost || !inLobby || this.seated().length >= MAX_PLAYERS) return;
-        const color = this.freeColor();
-        if (!color) return;
-        const used = new Set([...this.members.values()].map((m) => m.name));
-        const name = BOT_NAMES.find((n) => !used.has(n)) ?? `Bot ${this.botCount + 1}`;
-        const id = `bot:${++this.botCount}`;
-        this.members.set(id, {
-          id,
-          name,
-          avatar: null,
-          color,
-          isBot: true,
-          seated: true,
-          auto: false,
-          missed: 0,
-          sockets: new Set(),
-        });
-        this.broadcast();
-        return;
-      }
-      case 'removeBot': {
-        const bot = this.members.get(message.id);
-        if (!isHost || !inLobby || !bot?.isBot) return;
-        this.members.delete(bot.id);
-        this.broadcast();
-        return;
-      }
-      case 'start': {
-        // From the lobby, or straight from the result screen for a rematch.
-        if (!isHost || (this.game && this.game.phase !== 'over')) return;
-        this.start();
-        return;
-      }
-      case 'lobby': {
-        if (!isHost || !this.game) return;
-        this.clearTurnTimer();
-        this.game = null;
-        this.dropDisconnected();
-        this.broadcast();
-        return;
-      }
+    case 'lobby': {
+      if (!isHost || !room.game) return [];
+      room.due = null;
+      room.game = null;
+      dropDisconnected(room);
+      return [];
     }
+    default:
+      return [];
   }
+}
 
-  // ----- game flow ----------------------------------------------------------
+// ----- game flow --------------------------------------------------------------
 
-  private start(): void {
-    this.dropDisconnected();
-    const players = this.seated();
-    if (players.length < MIN_PLAYERS || players.length > MAX_PLAYERS) return;
+function start(room: RoomState, now: number): GameEvent[] {
+  dropDisconnected(room);
+  const players = seated(room);
+  if (players.length < MIN_PLAYERS || players.length > MAX_PLAYERS) return [];
 
-    const seats = seatsFor(players.length);
-    for (const member of players) {
-      member.auto = false;
-      member.missed = 0;
-    }
-    this.gameNo++;
-    this.game = createGame(
-      players.map((m, i) => ({ id: m.id, seat: seats[i], color: m.color })),
-      armsFor(players.length),
-      this.rules,
-      randomInt(players.length),
-    );
-    this.advance([{ t: 'turn', p: this.game.turn }]);
+  const seats = seatsFor(players.length);
+  for (const member of players) active(member);
+  room.gameNo++;
+  room.game = createGame(
+    players.map((m, i) => ({ id: m.id, seat: seats[i], color: m.color })),
+    armsFor(players.length),
+    room.rules,
+    randomInt(players.length),
+  );
+  return advance(room, [{ t: 'turn', p: room.game.turn }], now);
+}
+
+function roll(room: RoomState, now: number): GameEvent[] {
+  const game = room.game;
+  if (!game) return [];
+  const events = applyRoll(game, randomInt(1, 7));
+  // With only one possible move there is nothing to choose: play it.
+  if (game.phase === 'move' && distinctMoves(game).length === 1) {
+    events.push(...applyMove(game, game.movable[0]));
   }
+  return advance(room, events, now);
+}
 
-  private roll(): void {
-    const game = this.game;
-    if (!game) return;
-    const events = applyRoll(game, randomInt(1, 7));
-    // With only one possible move there is nothing to choose: play it.
-    if (game.phase === 'move' && distinctMoves(game).length === 1) {
-      events.push(...applyMove(game, game.movable[0]));
-    }
-    this.advance(events);
+/** Play the current action for a bot, an absent player or a timed-out one. */
+function autoAct(room: RoomState, now: number): GameEvent[] {
+  const game = room.game;
+  if (!game || game.phase === 'over') return [];
+  if (game.phase === 'roll') return roll(room, now);
+  return advance(room, applyMove(game, chooseMove(game)), now);
+}
+
+/**
+ * Carry out whatever is due: a bot's action, or a turn that ran out of time.
+ * Does nothing when called early, so several servers can safely race to it.
+ */
+export function tick(room: RoomState, now: number): GameEvent[] {
+  const due = room.due;
+  if (!due || now < due.at) return [];
+  const game = room.game;
+  if (!game || game.phase === 'over') {
+    room.due = null;
+    return [];
   }
-
-  /** Play the current action for a bot, an absent player or a timed-out one. */
-  private autoAct(): void {
-    const game = this.game;
-    if (!game || game.phase === 'over') return;
-    if (game.phase === 'roll') this.roll();
-    else this.advance(applyMove(game, chooseMove(game)));
-  }
-
-  private onTurnTimeout(): void {
-    const game = this.game;
-    if (!game || game.phase === 'over') return;
-    const member = this.members.get(game.players[game.turn].id);
+  if (due.timeout) {
+    const member = find(room, game.players[game.turn].id);
     if (member && !member.isBot) {
       member.missed++;
       if (member.missed >= AUTO_AFTER_MISSES) member.auto = true;
     }
-    this.autoAct();
   }
+  return autoAct(room, now);
+}
 
-  /** The game moved on: restart the turn clock and tell everyone. */
-  private advance(events: GameEvent[]): void {
-    this.schedule(events);
-    this.broadcast(events);
-  }
+/** The game moved on: restart the turn clock. */
+function advance(room: RoomState, events: GameEvent[], now: number): GameEvent[] {
+  schedule(room, events, now);
+  return events;
+}
 
-  private schedule(events: GameEvent[]): void {
-    this.clearTurnTimer();
-    const game = this.game;
-    if (!game || game.phase === 'over' || !this.hasConnectedHuman()) return;
+function schedule(room: RoomState, events: GameEvent[], now: number): void {
+  room.due = null;
+  const game = room.game;
+  if (!game || game.phase === 'over' || !hasHuman(room)) return;
 
-    // Clients are still animating `events`; nothing should happen before that.
-    const wait = animationTime(events);
-    const member = this.members.get(game.players[game.turn].id);
-    const automated = !member || member.isBot || member.sockets.size === 0 || member.auto;
+  // Clients are still animating `events`; nothing should happen before that.
+  const wait = animationTime(events);
+  const member = find(room, game.players[game.turn].id);
+  const automated = !member || member.isBot || !online(member) || member.auto;
 
-    if (automated) {
-      const think = game.phase === 'roll' ? BOT_ROLL_MS : BOT_MOVE_MS;
-      this.turnTimer = setTimeout(() => this.autoAct(), wait + think);
-    } else {
-      this.turnDeadline = Date.now() + wait + TURN_MS;
-      this.turnTimer = setTimeout(() => this.onTurnTimeout(), wait + TURN_MS);
-    }
-  }
+  room.due = automated
+    ? { at: now + wait + (game.phase === 'roll' ? BOT_ROLL_MS : BOT_MOVE_MS), timeout: false }
+    : { at: now + wait + TURN_MS, timeout: true };
+}
 
-  private clearTurnTimer(): void {
-    if (this.turnTimer) clearTimeout(this.turnTimer);
-    this.turnTimer = null;
-    this.turnDeadline = null;
-  }
+// ----- helpers ----------------------------------------------------------------
 
-  // ----- helpers ------------------------------------------------------------
+function find(room: RoomState, id: string): MemberState | undefined {
+  return room.members.find((m) => m.id === id);
+}
 
-  private active(member: MemberState): void {
-    member.auto = false;
-    member.missed = 0;
-  }
+function online(member: MemberState): boolean {
+  for (const _ in member.conns) return true;
+  return false;
+}
 
-  private isCurrent(memberId: string): boolean {
-    const game = this.game;
-    return !!game && game.phase !== 'over' && game.players[game.turn].id === memberId;
-  }
+function active(member: MemberState): void {
+  member.auto = false;
+  member.missed = 0;
+}
 
-  private seated(): MemberState[] {
-    return [...this.members.values()].filter((m) => m.seated);
-  }
+function isCurrent(room: RoomState, memberId: string): boolean {
+  const game = room.game;
+  return !!game && game.phase !== 'over' && game.players[game.turn].id === memberId;
+}
 
-  private freeColor(): ColorId | null {
-    const taken = new Set(this.seated().map((m) => m.color));
-    return COLOR_IDS.find((c) => !taken.has(c)) ?? null;
-  }
+function seated(room: RoomState): MemberState[] {
+  return room.members.filter((m) => m.seated);
+}
 
-  private hasConnectedHuman(): boolean {
-    for (const m of this.members.values()) if (m.sockets.size > 0) return true;
-    return false;
-  }
+function freeColor(room: RoomState): ColorId | null {
+  const taken = new Set(seated(room).map((m) => m.color));
+  return COLOR_IDS.find((c) => !taken.has(c)) ?? null;
+}
 
-  /** The host is always someone who is actually here. */
-  private ensureHost(): void {
-    const host = this.members.get(this.hostId);
-    if (host && host.sockets.size > 0) return;
-    for (const m of this.members.values()) {
-      if (m.sockets.size > 0) {
-        this.hostId = m.id;
-        return;
-      }
-    }
-  }
+function hasHuman(room: RoomState): boolean {
+  return room.members.some(online);
+}
 
-  private dropDisconnected(): void {
-    for (const m of this.members.values()) {
-      if (!m.isBot && m.sockets.size === 0) this.members.delete(m.id);
-    }
-  }
+/** The host is always someone who is actually here. */
+function ensureHost(room: RoomState): void {
+  const host = find(room, room.hostId);
+  if (host && online(host)) return;
+  const next = room.members.find(online);
+  if (next) room.hostId = next.id;
+}
 
-  private snapshot(): RoomSnapshot {
-    const members: Member[] = [...this.members.values()].map((m) => ({
+function dropDisconnected(room: RoomState): void {
+  room.members = room.members.filter((m) => m.isBot || online(m));
+}
+
+// ----- what the outside sees --------------------------------------------------
+
+export function snapshot(room: RoomState, now: number): RoomSnapshot {
+  return {
+    id: room.id,
+    seq: room.seq,
+    hostId: room.hostId,
+    members: room.members.map((m) => ({
       id: m.id,
       name: m.name,
       avatar: m.avatar,
       color: m.color,
       isBot: m.isBot,
-      connected: m.isBot || m.sockets.size > 0,
+      connected: m.isBot || online(m),
       seated: m.seated,
       auto: m.auto,
-    }));
-    return {
-      id: this.id,
-      hostId: this.hostId,
-      members,
-      rules: this.rules,
-      game: this.game,
-      gameNo: this.gameNo,
-      turnTimeLeft: this.turnDeadline === null ? null : Math.max(0, this.turnDeadline - Date.now()),
-      turnTime: TURN_MS,
-    };
-  }
+    })),
+    rules: room.rules,
+    game: room.game,
+    gameNo: room.gameNo,
+    turnTimeLeft: room.due?.timeout ? Math.max(0, room.due.at - now) : null,
+    turnTime: TURN_MS,
+  };
+}
 
-  private broadcast(events: GameEvent[] = [], except?: WebSocket): void {
-    const payload = JSON.stringify({
-      type: 'state',
-      room: this.snapshot(),
-      events,
-    } satisfies ServerMessage);
-    for (const m of this.members.values()) {
-      for (const ws of m.sockets) {
-        if (ws !== except && ws.readyState === ws.OPEN) ws.send(payload);
-      }
-    }
-  }
+/**
+ * Everything players and other servers act on, as a string. When it differs
+ * before and after a change, the change has to be announced; when only
+ * bookkeeping moved (a heartbeat, a second connection of someone already
+ * here), it does not.
+ */
+export function view(room: RoomState): string {
+  return JSON.stringify({
+    ...room,
+    seq: 0,
+    members: room.members.map((m) => ({ ...m, conns: online(m) })),
+  });
+}
+
+/** How long to keep the room if nothing more is written; 0 once it is empty. */
+export function lifetime(room: RoomState): number {
+  if (room.members.length === 0) return 0;
+  if (hasHuman(room)) return ABANDONED_GAME_MS;
+  return room.game && room.game.phase !== 'over' ? ABANDONED_GAME_MS : EMPTY_LOBBY_MS;
 }

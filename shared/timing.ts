@@ -4,8 +4,8 @@
  * animation before starting a turn timer or letting a bot act.
  */
 
-import { YARD } from './board';
-import type { GameEvent } from './rules';
+import { YARD } from './board.js';
+import type { GameEvent } from './rules.js';
 
 export const TIMING = {
   /** The dice tumbling, plus a beat to read the result. */

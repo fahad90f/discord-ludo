@@ -25,7 +25,7 @@ import {
   isSafeIndex,
   lastTrackStep,
   trackIndex,
-} from './board';
+} from './board.js';
 
 export interface Rules {
   /** Start squares and star squares protect tokens from capture. */
