@@ -58,7 +58,8 @@ Locally the games are kept in the server's memory, so nothing else needs install
 
 Things to know:
 
-- **Use the production address** (`<your-project>.vercel.app` or your own domain) for Discord. Preview deployments sit behind a Vercel login by default, which Discord cannot get past.
+- **Check that the address is public.** New Vercel projects have *Vercel Authentication* switched on (Settings → Deployment Protection), which can put a Vercel login in front of the project's `vercel.app` addresses. Discord cannot get past a login. Open your address in a private browser window: if it asks you to log in to Vercel instead of showing the game, switch Vercel Authentication off, or attach your own domain, which stays public.
+- **Use the production address** (`<your-project>.vercel.app` or your own domain) for Discord, not the address of a single deployment.
 - **WebSockets need Fluid compute**, which is on by default for new Vercel projects (Settings → Functions).
 - **Guests are switched off** once the Discord variables are set. Set `ALLOW_GUESTS=true` if you also want to open the Vercel address in a plain browser tab to test.
 - Vercel closes a WebSocket when its function reaches the maximum duration: 300 seconds, the most the Hobby plan allows. The game hides this: after 220 seconds the client opens a second connection, joins with it, and drops the old one. On a paid plan you can raise `maxDuration` in `vercel.json` and set `SOCKET_RENEW_SECONDS` to a little less.
