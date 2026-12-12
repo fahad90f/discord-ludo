@@ -1,7 +1,7 @@
 import { type CSSProperties, useCallback, useEffect, useMemo, useState } from 'react';
 import { homeStep } from '../../../shared/board';
 import type { Member } from '../../../shared/protocol';
-import type { GameState, PlayerState } from '../../../shared/rules';
+import { type GameState, type PlayerState, mustKill } from '../../../shared/rules';
 import type { BoardToken } from '../board/Board';
 import { BoardView } from '../board/BoardView';
 import { paletteOf } from '../lib/colors';
@@ -12,7 +12,7 @@ import { useTall } from '../lib/useTall';
 import { Avatar } from './Avatar';
 import { Confetti } from './Confetti';
 import { Dice } from './Dice';
-import { CrownIcon, CubeIcon, ExitIcon, EyeIcon, HelpIcon, SoundIcon } from './Icons';
+import { CrownIcon, CubeIcon, ExitIcon, EyeIcon, HelpIcon, LockIcon, SoundIcon } from './Icons';
 import { Results } from './Results';
 import { RulesSheet } from './RulesSheet';
 
@@ -72,6 +72,14 @@ export function Game() {
     return colors;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [seatKey, game.arms]);
+
+  // Arms whose player has yet to capture a token: their way home is shut.
+  const lockKey = game.players.map((player, p) => (!over && player.place === null && mustKill(game, p) ? player.seat : '')).join(',');
+  const locked = useMemo(() => {
+    const arms: boolean[] = Array(game.arms).fill(false);
+    for (const seat of lockKey.split(',')) if (seat !== '') arms[Number(seat)] = true;
+    return arms;
+  }, [lockKey, game.arms]);
 
   const movable = useMemo(
     () => (canMove ? new Set(game.movable.map((token) => tokenId(me, token))) : undefined),
@@ -154,6 +162,7 @@ export function Game() {
           onPick={pick}
           activeSeat={over ? null : current.seat}
           stars={game.rules.safeSquares}
+          locked={locked}
           effects={effects}
           dice={dice}
           turnColor={over ? null : current.color}
@@ -260,6 +269,7 @@ function PlayerCard({ game, player, member, isMe, isTurn, deadline, turnTime }: 
   const home = homeStep(game.arms);
   const done = player.tokens.filter((step) => step === home).length;
   const lead = Math.max(0, ...player.tokens) / home;
+  const needsKill = game.phase !== 'over' && player.place === null && mustKill(game, game.players.indexOf(player));
 
   let status: string | null = null;
   if (player.place) status = ORDINAL[player.place];
@@ -285,6 +295,11 @@ function PlayerCard({ game, player, member, isMe, isTurn, deadline, turnTime }: 
             </span>
           )}
           {status && <span className="tag">{status}</span>}
+          {needsKill && (
+            <span className="tag tag-lock" title="Must capture a token before going home" aria-label="Must capture a token before going home">
+              <LockIcon />
+            </span>
+          )}
         </span>
         {game.rules.mode === 'arrow' ? (
           // One token home wins, so show how far the leader has got.

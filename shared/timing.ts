@@ -24,6 +24,8 @@ export const TIMING = {
   notice: 1000,
   /** Tokens going back to where they stood before a run of three sixes. */
   undo: 800,
+  /** "May go home now", after a first capture. */
+  unlock: 500,
   bonus: 350,
   turn: 300,
   finish: 1400,
@@ -34,13 +36,16 @@ export function eventTime(event: GameEvent): number {
     case 'roll':
       return TIMING.roll;
     case 'move': {
-      const walk = event.from === YARD ? TIMING.leave : (event.to - event.from) * TIMING.step;
+      const squares = event.lap?.length ?? event.to - event.from;
+      const walk = event.from === YARD ? TIMING.leave : squares * TIMING.step;
       return walk + TIMING.land + (event.captures.length > 0 ? TIMING.capture : 0);
     }
     case 'nomove':
       return TIMING.notice;
     case 'sixes':
       return TIMING.notice + (event.undone?.length ? TIMING.undo : 0);
+    case 'unlock':
+      return TIMING.unlock;
     case 'bonus':
       return TIMING.bonus;
     case 'turn':

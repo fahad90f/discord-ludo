@@ -28,6 +28,8 @@ export interface BoardProps {
   activeSeat?: number | null;
   /** Draw the star squares (off when safe squares are disabled). */
   stars: boolean;
+  /** Per arm: its player may not turn for home yet, so the column is shut. */
+  locked?: readonly boolean[];
   effects?: Effect[];
 }
 
@@ -156,6 +158,7 @@ export function Board({
   onPick,
   activeSeat,
   stars,
+  locked,
   effects,
 }: BoardProps) {
   const shine = useId();
@@ -195,6 +198,35 @@ export function Board({
       </defs>
 
       <BoardBase board={board} seatColors={seatColors} stars={stars} shadow={shadow} />
+
+      {locked?.some(Boolean) && (
+        <g>
+          {board.cells
+            .filter((cell) => cell.kind === 'home' && locked[cell.arm])
+            .map((cell) => (
+              <rect
+                key={cell.key}
+                className="cell-locked"
+                transform={`translate(${cell.x.toFixed(3)} ${cell.y.toFixed(3)}) rotate(${cell.rot.toFixed(2)})`}
+                x={-0.46}
+                y={-0.46}
+                width={0.92}
+                height={0.92}
+                rx={0.17}
+              />
+            ))}
+          {board.homeColumn.map(
+            (column, arm) =>
+              locked[arm] && (
+                <g key={arm} className="home-lock" transform={`translate(${column[0].x.toFixed(3)} ${column[0].y.toFixed(3)})`}>
+                  <circle r={0.34} />
+                  <rect x={-0.15} y={-0.04} width={0.3} height={0.22} rx={0.05} />
+                  <path d="M-0.09 -0.04 V-0.11 A0.09 0.09 0 0 1 0.09 -0.11 V-0.04" />
+                </g>
+              ),
+          )}
+        </g>
+      )}
 
       {active && (
         <circle

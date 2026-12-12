@@ -18,6 +18,7 @@ import {
   STAR_OFFSET,
   YARD,
   homeStep,
+  isOnTrack,
   lastTrackStep,
   trackIndex,
   trackLength,
@@ -241,16 +242,15 @@ export function homePoint(board: BoardGeometry, seat: number, index: number, cou
 export function tokenPoint(board: BoardGeometry, seat: number, step: number, slot: number): Pt {
   const last = lastTrackStep(board.arms);
   if (step === YARD) return board.yards[seat].slots[slot];
-  if (step <= last) return board.track[trackIndex(board.arms, seat, step)];
+  if (isOnTrack(board.arms, step)) return board.track[trackIndex(board.arms, seat, step)];
   if (step < homeStep(board.arms)) return board.homeColumn[seat][step - last - 1];
   return homePoint(board, seat, 0, 1);
 }
 
 /** Tokens on the same square share it; this identifies the square. */
 export function squareKey(arms: number, seat: number, step: number): string | null {
-  const last = lastTrackStep(arms);
   if (step === YARD || step >= homeStep(arms)) return null;
-  if (step <= last) return `t${trackIndex(arms, seat, step)}`;
+  if (isOnTrack(arms, step)) return `t${trackIndex(arms, seat, step)}`;
   return `h${seat}-${step}`;
 }
 

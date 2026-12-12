@@ -317,3 +317,35 @@ export const digit = (value: number) =>
       ctx.stroke();
     }
   });
+
+/** A padlock, white so the sprite's colour tints it, on a dark disc. */
+export const padlock = () =>
+  paint(128, (ctx, s) => {
+    const c = s / 2;
+    ctx.fillStyle = 'rgba(4, 7, 14, 0.82)';
+    ctx.beginPath();
+    ctx.arc(c, c, s * 0.44, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+    ctx.lineWidth = s * 0.035;
+    ctx.stroke();
+
+    ctx.shadowColor = '#ffffff';
+    ctx.shadowBlur = s * 0.08;
+    ctx.lineWidth = s * 0.075;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(c - s * 0.11, c - s * 0.02);
+    ctx.lineTo(c - s * 0.11, c - s * 0.1);
+    ctx.arc(c, c - s * 0.1, s * 0.11, Math.PI, 0);
+    ctx.lineTo(c + s * 0.11, c - s * 0.02);
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    roundRect(ctx, c - s * 0.19, c - s * 0.03, s * 0.38, s * 0.28, s * 0.06);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = 'rgba(4, 7, 14, 0.9)';
+    ctx.beginPath();
+    ctx.arc(c, c + s * 0.09, s * 0.04, 0, Math.PI * 2);
+    ctx.fill();
+  });

@@ -7,11 +7,12 @@
  */
 
 import { useSyncExternalStore } from 'react';
-import { YARD, homeStep } from '../../../shared/board';
+import { LAP, YARD, homeStep, lastTrackStep } from '../../../shared/board';
 import type { RoomSnapshot, ServerMessage } from '../../../shared/protocol';
 import type { GameEvent, GameState } from '../../../shared/rules';
 import { TIMING } from '../../../shared/timing';
 import { graphics } from './graphics';
+import { hushKillSound, playKillSound, warmKillSounds } from './killSounds';
 import { sfx } from './sound';
 
 export interface Effect {
@@ -130,6 +131,7 @@ export function useApp<T>(selector: (s: AppState) => T): T {
 export function toggleMuted(): void {
   const muted = !state.muted;
   setState({ muted });
+  if (muted) hushKillSound();
   try {
     localStorage.setItem('ludo.muted', muted ? '1' : '0');
   } catch {
@@ -291,6 +293,7 @@ async function drain(): Promise<void> {
       const first = batch.events.find((e) => e.t === 'turn');
       if (first) toast(`${nameOf(first.p)} ${nameOf(first.p) === 'You' ? 'go' : 'goes'} first`, colorOf(first.p), 2400);
       sfx.turn();
+      warmKillSounds();
       continue;
     }
     if (batch.events.length > 0 && !skip) {
@@ -333,6 +336,19 @@ function raise(id: string): void {
 
 const ORDINAL = ['', '1st', '2nd', '3rd', '4th', '5th', '6th'];
 
+/**
+ * Which joke to play for a capture: a number made from the capture itself, so
+ * every player hears the same one.
+ */
+function jokeFor(event: Extract<GameEvent, { t: 'move' }>): number {
+  const victim = event.captures[0];
+  let hash = 2166136261;
+  for (const n of [state.gameNo, event.p, event.token, event.from, event.to, victim.p, victim.token, victim.from]) {
+    hash = Math.imul(hash ^ (n + 0x9e3779b9), 16777619);
+  }
+  return (hash >>> 0) % 1009;
+}
+
 async function play(event: GameEvent): Promise<void> {
   const game = state.game;
   if (!game) return;
@@ -361,9 +377,15 @@ async function play(event: GameEvent): Promise<void> {
         setToken(event.p, event.token, event.to, TIMING.leave * speed);
         await sleep(TIMING.leave);
       } else {
-        for (let step = event.from + 1; step <= event.to; step++) {
-          setToken(event.p, event.token, step, TIMING.step * speed);
-          sfx.step(step - event.from);
+        // Normally one square after another; a token kept out of its home
+        // column brings its own list, over the corner and round again.
+        const path = event.lap ?? Array.from({ length: event.to - event.from }, (_, i) => event.from + 1 + i);
+        if (event.lap && event.from !== LAP) {
+          toast(`No kill yet: ${nameOf(event.p)} ${isMe(event.p) ? 'go' : 'goes'} round again`, colorOf(event.p), 2600);
+        }
+        for (let i = 0; i < path.length; i++) {
+          setToken(event.p, event.token, path[i], TIMING.step * speed);
+          sfx.step(i + 1);
           await sleep(TIMING.step);
         }
       }
@@ -372,6 +394,7 @@ async function play(event: GameEvent): Promise<void> {
       if (event.captures.length > 0) {
         effect('capture', seat, event.to, colorOf(event.p) ?? '');
         sfx.capture();
+        playKillSound(jokeFor(event));
         const victims = event.captures.map((capture) => tokenId(capture.p, capture.token));
         victims.forEach(raise);
         await nextFrame();
@@ -390,6 +413,20 @@ async function play(event: GameEvent): Promise<void> {
         sfx.home();
       }
       await sleep(TIMING.land);
+      return;
+    }
+
+    case 'unlock': {
+      // The board in front of the player lags the server's: open their way home now.
+      const current = state.game;
+      if (current) {
+        const players = current.players.map((player, p) => (p === event.p ? { ...player, kills: Math.max(1, player.kills ?? 0) } : player));
+        setState({ game: { ...current, players } });
+      }
+      toast(`${nameOf(event.p)} can go home now`, colorOf(event.p), 2200);
+      effect('home', game.players[event.p].seat, lastTrackStep(game.arms) + 1, colorOf(event.p) ?? '');
+      sfx.unlock();
+      await sleep(TIMING.unlock);
       return;
     }
 

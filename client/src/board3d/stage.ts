@@ -76,6 +76,8 @@ export interface StageProps {
   movable?: ReadonlySet<string>;
   activeSeat?: number | null;
   stars: boolean;
+  /** Per arm: its player may not turn for home yet. */
+  locked?: readonly boolean[];
   effects?: Effect[];
   dice?: { value: number | null; rolls: number };
   /** Colour id of the player whose turn it is. */
@@ -152,6 +154,8 @@ interface TokenMaterials {
 
 const NEUTRAL_TURN = new Color('#5b8cff');
 const WHITE = new Color('#ffffff');
+/** How high the padlock over a shut home column floats. */
+const LOCK_HEIGHT = 0.7;
 const UP = new Vector3(0, 1, 0);
 const FOV = 30;
 /** How much larger the pieces are than their drawing below. */
@@ -210,6 +214,7 @@ export class Stage {
     beam: paint.beamFade(),
     faces: [1, 2, 3, 4, 5, 6].map((value) => paint.dieFace(value)),
     digits: [1, 2, 3, 4, 5, 6].map((value) => paint.digit(value)),
+    padlock: paint.padlock(),
   };
   private readonly owned: { dispose(): void }[] = [];
   private readonly fx: Fx;
@@ -244,6 +249,9 @@ export class Stage {
   /** The number rolled, floating above the die. */
   private readonly dieDigit: Sprite;
   private readonly dieDigitMaterial: SpriteMaterial;
+  /** A padlock floating over each shut home column, one per arm. */
+  private readonly locks: { sprite: Sprite; material: SpriteMaterial }[] = [];
+  private lockKey = '';
   /** 1 normally; falls to 0 while the die hangs over the centre. */
   private coreSize = 1;
   private dieStart = -100;
@@ -534,7 +542,9 @@ export class Stage {
       this.scenery.setBoard(this.geo, props.seatColors);
       this.boardKey = boardKey;
       this.layoutKey = layoutKey;
+      this.lockKey = '';
     }
+    this.setLocks(props);
     const geo = this.geo!;
     this.showcase = props.showcase ?? false;
     if (moved) this.refit();
@@ -640,6 +650,44 @@ export class Stage {
     }
 
     this.props = props;
+  }
+
+  /** Shut or open each arm's home column: dim it and hang a padlock over its first square. */
+  private setLocks(props: StageProps): void {
+    const geo = this.geo!;
+    const shut = geo.homeColumn.map((_, arm) => Boolean(props.locked?.[arm]));
+    const key = shut.map((on) => (on ? 1 : 0)).join('');
+    // An empty key means the board was just rebuilt: set everything, announce nothing.
+    const fresh = this.lockKey === '';
+    if (key === this.lockKey) return;
+    this.lockKey = key;
+    this.board?.setLocked(shut);
+
+    shut.forEach((on, arm) => {
+      let lock = this.locks[arm];
+      if (!lock) {
+        const material = new SpriteMaterial({ map: this.textures.padlock, transparent: true, depthWrite: false });
+        const sprite = new Sprite(material);
+        sprite.scale.setScalar(0.7);
+        sprite.visible = false;
+        sprite.renderOrder = 4;
+        this.scene.add(sprite);
+        this.owned.push(material);
+        lock = this.locks[arm] = { sprite, material };
+      }
+      const at = geo.homeColumn[arm][0];
+      const color = new Color(paletteOf(props.seatColors[arm]).main);
+      lock.sprite.position.set(at.x, LOCK_HEIGHT, at.y);
+      lock.material.color.copy(color).lerp(WHITE, 0.4).multiplyScalar(1.5);
+      if (lock.sprite.visible && !on && !fresh) {
+        // The way home has just opened.
+        const spot = this.scratch.set(at.x, LOCK_HEIGHT, at.y);
+        this.fx.burst(spot, color, { count: 40, speed: 3.6, lift: 2.4, life: 0.8, size: 0.16, white: 0.4 });
+        this.fx.ring(this.scratch.set(at.x, TILE_TOP + 0.05, at.y), color, 0.2, 1.9, 0.5, 1.3);
+      }
+      lock.sprite.visible = on;
+    });
+    for (let arm = shut.length; arm < this.locks.length; arm++) this.locks[arm].sprite.visible = false;
   }
 
   /** The canvas's size, and the part of it the board should sit in. */
@@ -1157,6 +1205,9 @@ export class Stage {
 
     this.updateTokens();
     this.updateDie();
+    this.locks.forEach((lock, arm) => {
+      if (lock.sprite.visible) lock.sprite.position.y = LOCK_HEIGHT + Math.sin(this.time * 2.2 + arm * 1.3) * 0.06;
+    });
     this.scenery.update(this.time, this.turnColor, this.flash, this.coreSize);
     this.fx.update(dt);
     this.updateCamera(dt);

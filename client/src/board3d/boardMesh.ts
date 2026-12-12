@@ -54,6 +54,8 @@ export interface BoardMesh {
   underglow: MeshBasicMaterial;
   /** The board's outer edge, for fitting it on screen. */
   outline: Pt[];
+  /** Dim the home column of every arm whose player may not enter it yet. */
+  setLocked(locked: readonly boolean[]): void;
   dispose(): void;
 }
 
@@ -290,11 +292,27 @@ export function buildBoardMesh(
     );
   });
 
+  const homes = cells.map((cell, i) => ({ cell, i, fill: lit.indexOf(cell) })).filter(({ cell }) => cell.kind === 'home');
+  const shade = new Color();
+
   return {
     group,
     rim,
     underglow,
     outline,
+    setLocked(locked) {
+      for (const { cell, i, fill } of homes) {
+        const on = taken(cell.arm);
+        const shut = Boolean(locked[cell.arm]);
+        // The square itself is coloured too, and bright colours stay bright under the lamps.
+        tiles.setColorAt(i, shade.copy(colorOf(cell.arm)).lerp(DARK, shut ? 0.93 : 0.6));
+        outlines.setColorAt(i, shade.copy(colorOf(cell.arm)).multiplyScalar((on ? 1.5 : 0.35) * (shut ? 0.28 : 1)));
+        fills.setColorAt(fill, shade.copy(colorOf(cell.arm)).multiplyScalar(0.5 * (on ? 1 : 0.16) * (shut ? 0.1 : 1)));
+      }
+      for (const mesh of [tiles, outlines, fills]) {
+        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      }
+    },
     dispose() {
       for (const thing of owned) thing.dispose();
       for (const mesh of [tiles, outlines, fills, glyphs, arrows, dishes, bands, padFills, padRings]) mesh.dispose();

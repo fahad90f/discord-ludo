@@ -37,6 +37,12 @@ export function RulesSheet({ rules, onClose }: { rules: Rules; onClose: () => vo
           )}
           {rules.bonusRolls && <li>Capturing a token or bringing one home earns another roll.</li>}
           <li>After a full lap, turn up your coloured column. You need the <b>exact</b> number to reach home.</li>
+          {rules.killToHome && (
+            <li>
+              <b>Kill to go home:</b> until you have captured a token, yours may not turn up that column. They walk
+              past it and go <b>round the board again</b>.
+            </li>
+          )}
           {rules.mode === 'arrow' ? (
             <li>
               <b>Arrow mode:</b> the first player to bring a single token home wins the game.

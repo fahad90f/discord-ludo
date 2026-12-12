@@ -88,6 +88,7 @@ export default function Board3D(props: Board3DProps) {
     movable: props.movable,
     activeSeat: props.activeSeat,
     stars: props.stars,
+    locked: props.locked,
     effects: props.effects,
     dice: props.dice,
     turnColor: props.turnColor,

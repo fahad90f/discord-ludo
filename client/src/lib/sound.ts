@@ -1,13 +1,15 @@
 /**
  * Sound effects, synthesised with Web Audio so there are no files to load
- * (and nothing for Discord's content policy to block).
+ * (and nothing for Discord's content policy to block). The joke played on a
+ * capture is in killSounds.ts.
  */
 
 import { getState } from './store';
 
 let context: AudioContext | null = null;
 
-function audio(): AudioContext | null {
+/** The shared audio context, or null while the sound is switched off. */
+export function audio(): AudioContext | null {
   if (getState().muted) return null;
   try {
     context ??= new AudioContext();
@@ -80,6 +82,15 @@ export const sfx = {
       { freq: 660, length: 0.12 },
       { freq: 880, at: 0.09, length: 0.12 },
       { freq: 1320, at: 0.18, length: 0.24 },
+    ]);
+  },
+  /** A bolt sliding back: the way home has opened. */
+  unlock(): void {
+    play([
+      { freq: 300, length: 0.05, volume: 0.06, type: 'square' },
+      { freq: 523, at: 0.07, length: 0.1 },
+      { freq: 784, at: 0.15, length: 0.1 },
+      { freq: 1047, at: 0.23, length: 0.22 },
     ]);
   },
   lose(): void {

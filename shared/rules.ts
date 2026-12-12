@@ -17,16 +17,22 @@
  *  - The first player with all four tokens home wins; the rest play on for
  *    the remaining places.
  *  - Arrow mode: the first player to bring a single token home wins.
+ *  - Kill to go home: until a player has captured a token, theirs may not turn
+ *    into the home column. They walk past it and go round the board again.
  */
 
 import {
   type Arms,
+  LAP,
   TOKENS_PER_PLAYER,
   YARD,
   homeStep,
+  isOnTrack,
   isSafeIndex,
+  lapStep,
   lastTrackStep,
   trackIndex,
+  walk,
 } from './board.js';
 
 /** 'arrow': the first player to bring one token home wins the game. */
@@ -42,6 +48,8 @@ export interface Rules {
   bonusRolls: boolean;
   /** A third six in a row also takes back the moves made with the first two. */
   sixesUndo: boolean;
+  /** A player must capture a token before any of their own may go home. */
+  killToHome: boolean;
 }
 
 export const DEFAULT_RULES: Rules = {
@@ -50,9 +58,10 @@ export const DEFAULT_RULES: Rules = {
   blockades: true,
   bonusRolls: true,
   sixesUndo: true,
+  killToHome: true,
 };
 
-const SWITCHES = ['safeSquares', 'blockades', 'bonusRolls', 'sixesUndo'] as const;
+const SWITCHES = ['safeSquares', 'blockades', 'bonusRolls', 'sixesUndo', 'killToHome'] as const;
 
 /**
  * Check rules that came from outside (a message, or a room saved by an older
@@ -83,6 +92,8 @@ export interface PlayerState {
   color: string;
   /** Step of each of the four tokens, see shared/board.ts. */
   tokens: number[];
+  /** Tokens this player has captured. Absent in a game begun by an older version. */
+  kills?: number;
   /** Finishing position (1 = winner), or null while still playing. */
   place: number | null;
 }
@@ -106,6 +117,8 @@ export interface GameState {
    * kept so a third six can put them back.
    */
   rewind?: number[][] | null;
+  /** Everyone's capture counts at that same moment. */
+  rewindKills?: number[] | null;
   /** Tokens of the current player that may move with `die`. */
   movable: number[];
   /** How many players have finished so far. */
@@ -131,7 +144,21 @@ export type BonusReason = 'six' | 'capture' | 'home';
 /** What happened, in order, so clients can animate it. `p` indexes players. */
 export type GameEvent =
   | { t: 'roll'; p: number; value: number }
-  | { t: 'move'; p: number; token: number; from: number; to: number; captures: Capture[] }
+  | {
+      t: 'move';
+      p: number;
+      token: number;
+      from: number;
+      to: number;
+      captures: Capture[];
+      /**
+       * The squares stepped on, one by one. Given only when the token went
+       * round again instead of turning for home; otherwise it is from+1 .. to.
+       */
+      lap?: number[];
+    }
+  /** This player has made their first capture and may now bring tokens home. */
+  | { t: 'unlock'; p: number }
   | { t: 'nomove'; p: number }
   | { t: 'sixes'; p: number; undone: Undone[] }
   | { t: 'bonus'; p: number; reason: BonusReason }
@@ -160,6 +187,7 @@ export function createGame(
       seat: p.seat,
       color: p.color,
       tokens: Array(TOKENS_PER_PLAYER).fill(YARD),
+      kills: 0,
       place: null,
     })),
     turn: firstTurn % sorted.length,
@@ -174,19 +202,22 @@ export function createGame(
 const isSafe = (state: GameState, index: number): boolean =>
   state.rules.safeSquares && isSafeIndex(index);
 
+/** Whether this player still has to capture a token before theirs may go home. */
+export const mustKill = (state: GameState, p: number): boolean =>
+  Boolean(state.rules.killToHome) && (state.players[p].kills ?? 0) === 0;
+
 /**
  * The opposing tokens that player `p` sends back to their yards by landing on
  * this track square. Two or more of one colour stand as a block and stay.
  */
 export function capturesAt(state: GameState, p: number, index: number): Capture[] {
   if (isSafe(state, index)) return [];
-  const last = lastTrackStep(state.arms);
   const captures: Capture[] = [];
   state.players.forEach((other, q) => {
     if (q === p) return;
     const here: Capture[] = [];
     other.tokens.forEach((step, token) => {
-      if (step >= 0 && step <= last && trackIndex(state.arms, other.seat, step) === index) {
+      if (isOnTrack(state.arms, step) && trackIndex(state.arms, other.seat, step) === index) {
         here.push({ p: q, token, from: step });
       }
     });
@@ -203,9 +234,15 @@ export function destination(state: GameState, p: number, token: number, die: num
   const home = homeStep(state.arms);
 
   if (from === home) return null;
-  if (from === YARD && die !== 6) return null;
+  if (from === YARD) return die === 6 ? 0 : null;
 
-  const to = from === YARD ? 0 : from + die;
+  // From the corner square the only way on is round the track again, and a
+  // player without a capture walks past the turn for home onto that corner.
+  if (from === LAP) return lapStep(state.arms, from, die);
+  const last = lastTrackStep(state.arms);
+  if (from <= last && from + die > last && mustKill(state, p)) return lapStep(state.arms, from, die);
+
+  const to = from + die;
   if (to > home) return null; // home needs an exact roll
   return to;
 }
@@ -242,6 +279,7 @@ function nextTurn(state: GameState, events: GameEvent[]): void {
   state.phase = 'roll';
   state.sixes = 0;
   state.rewind = null;
+  state.rewindKills = null;
   state.movable = [];
   events.push({ t: 'turn', p: turn });
 }
@@ -265,6 +303,7 @@ export function applyRoll(state: GameState, value: number): GameEvent[] {
     state.sixes++;
     if (state.sixes === 1 && state.rules.sixesUndo) {
       state.rewind = state.players.map((player) => [...player.tokens]);
+      state.rewindKills = state.players.map((player) => player.kills ?? 0);
     }
     if (state.sixes === 3) {
       // Third six in a row: the roll is void, the turn is lost, and whatever
@@ -272,6 +311,9 @@ export function applyRoll(state: GameState, value: number): GameEvent[] {
       const undone: Undone[] = [];
       const before = state.rules.sixesUndo ? state.rewind : null;
       if (before) {
+        // A capture that is taken back no longer counts towards going home.
+        const kills = state.rewindKills;
+        if (kills) state.players.forEach((player, q) => (player.kills = kills[q]));
         state.players.forEach((player, q) => {
           player.tokens.forEach((step, token) => {
             const was = before[q][token];
@@ -288,6 +330,7 @@ export function applyRoll(state: GameState, value: number): GameEvent[] {
   } else {
     state.sixes = 0;
     state.rewind = null;
+    state.rewindKills = null;
   }
 
   const movable = legalMoves(state, p, value);
@@ -312,16 +355,23 @@ export function applyMove(state: GameState, token: number): GameEvent[] {
   const player = state.players[p];
   const die = state.die;
   const home = homeStep(state.arms);
-  const last = lastTrackStep(state.arms);
   const from = player.tokens[token];
-  const to = from === YARD ? 0 : from + die;
+  const to = destination(state, p, token, die);
+  if (to === null) throw new Error('That token cannot move');
   const events: GameEvent[] = [];
 
   player.tokens[token] = to;
 
-  const captures = to <= last ? capturesAt(state, p, trackIndex(state.arms, player.seat, to)) : [];
+  const captures = isOnTrack(state.arms, to) ? capturesAt(state, p, trackIndex(state.arms, player.seat, to)) : [];
   for (const capture of captures) state.players[capture.p].tokens[capture.token] = YARD;
-  events.push({ t: 'move', p, token, from, to, captures });
+  // Round again rather than up the home column: say which squares it crossed.
+  const lapped = from !== YARD && (from === LAP || to === LAP || to < from);
+  events.push({ t: 'move', p, token, from, to, captures, ...(lapped ? { lap: walk(state.arms, from, to) } : {}) });
+  if (captures.length > 0) {
+    const locked = mustKill(state, p);
+    player.kills = (player.kills ?? 0) + captures.length;
+    if (locked) events.push({ t: 'unlock', p });
+  }
   state.movable = [];
 
   if (state.rules.mode === 'arrow' && to === home) {
@@ -369,6 +419,6 @@ export function applyMove(state: GameState, token: number): GameEvent[] {
 /** How far a player's tokens have travelled in total, for progress displays. */
 export function progress(state: GameState, p: number): number {
   const home = homeStep(state.arms);
-  const total = state.players[p].tokens.reduce((sum, step) => sum + (step === YARD ? 0 : step + 1), 0);
+  const total = state.players[p].tokens.reduce((sum, step) => sum + (step < 0 ? 0 : step + 1), 0);
   return total / ((home + 1) * TOKENS_PER_PLAYER);
 }

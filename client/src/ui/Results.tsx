@@ -5,7 +5,7 @@ import { paletteOf } from '../lib/colors';
 import { send } from '../lib/net';
 import { Avatar } from './Avatar';
 import { ORDINAL } from './Game';
-import { CrownIcon } from './Icons';
+import { CrownIcon, SwordIcon } from './Icons';
 
 interface ResultsProps {
   game: GameState;
@@ -39,6 +39,11 @@ export function Results({ game, members, isHost, meId }: ResultsProps) {
                   <Avatar member={member} color={player.color} />
                 </span>
                 <span className="rank-name">{player.id === meId ? 'You' : (member?.name ?? 'Player')}</span>
+                {player.kills !== undefined && (
+                  <span className="rank-kills" aria-label={`${player.kills} captured`}>
+                    <SwordIcon /> {player.kills}
+                  </span>
+                )}
               </li>
             );
           })}

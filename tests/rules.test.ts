@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
+  LAP,
   YARD,
   armsFor,
   homeStep,
+  isOnTrack,
   isSafeIndex,
   lastTrackStep,
   seatsFor,
   trackIndex,
   trackLength,
+  walk,
 } from '../shared/board';
 import { chooseMove } from '../shared/bot';
 import {
@@ -22,6 +25,7 @@ import {
   destination,
   distinctMoves,
   legalMoves,
+  mustKill,
   readRules,
 } from '../shared/rules';
 
@@ -184,7 +188,8 @@ describe('capturing', () => {
     const events = applyMove(state, 0);
     expect(state.players[1].tokens[0]).toBe(YARD);
     expect(events[0]).toMatchObject({ t: 'move', captures: [{ p: 1, token: 0, from: 5 }] });
-    expect(types(events)).toEqual(['move', 'bonus']);
+    // A first capture also opens the way home.
+    expect(types(events)).toEqual(['move', 'unlock', 'bonus']);
     expect(state.turn).toBe(0);
   });
 
@@ -195,7 +200,7 @@ describe('capturing', () => {
     applyRoll(state, 3);
     const events = applyMove(state, 0);
     expect(state.players[1].tokens[0]).toBe(YARD);
-    expect(types(events)).toEqual(['move', 'turn']);
+    expect(types(events)).toEqual(['move', 'unlock', 'turn']);
   });
 
   it('does not capture on a star square', () => {
@@ -292,7 +297,7 @@ describe('getting home', () => {
   });
 
   it('turns into the home column after the last track square', () => {
-    const state = game(4);
+    const state = game(4, { killToHome: false });
     const last = lastTrackStep(4);
     place(state, 0, [last, YARD, YARD, YARD]);
     applyRoll(state, 2);
@@ -341,6 +346,139 @@ describe('getting home', () => {
   });
 });
 
+describe('kill to go home', () => {
+  it('sends a token round the board again until its player has captured', () => {
+    const state = game(4);
+    const last = lastTrackStep(4);
+    place(state, 0, [last - 2, YARD, YARD, YARD]);
+    expect(mustKill(state, 0)).toBe(true);
+    applyRoll(state, 5);
+    const events = applyMove(state, 0);
+    expect(state.players[0].tokens[0]).toBe(1);
+    expect(events[0]).toMatchObject({ t: 'move', from: last - 2, to: 1, lap: [last - 1, last, LAP, 0, 1] });
+    expect(types(events)).toEqual(['move', 'turn']);
+  });
+
+  it('can stop on the corner square before its start, and be captured there', () => {
+    const state = game(4);
+    const last = lastTrackStep(4);
+    place(state, 0, [last, YARD, YARD, YARD]);
+    applyRoll(state, 1);
+    applyMove(state, 0);
+    expect(state.players[0].tokens[0]).toBe(LAP);
+    expect(trackIndex(4, 0, LAP)).toBe(trackLength(4) - 1);
+    expect(isOnTrack(4, LAP)).toBe(true);
+
+    place(state, 1, [sameSquare(state, 1, 0, LAP) - 3, YARD, YARD, YARD]);
+    applyRoll(state, 3);
+    const events = applyMove(state, 0);
+    expect(types(events)).toEqual(['move', 'unlock', 'bonus']);
+    expect(state.players[0].tokens[0]).toBe(YARD);
+  });
+
+  it('walks on from the corner square, capture or not', () => {
+    for (const kills of [0, 2]) {
+      const state = game(4);
+      state.players[0].kills = kills;
+      place(state, 0, [LAP, YARD, YARD, YARD]);
+      applyRoll(state, 3);
+      const events = applyMove(state, 0);
+      expect(state.players[0].tokens[0]).toBe(2);
+      expect(events[0]).toMatchObject({ lap: [0, 1, 2] });
+    }
+  });
+
+  it('lets tokens turn for home after the first capture, and says so once', () => {
+    const state = game(2);
+    const last = lastTrackStep(4);
+    place(state, 0, [3, last, 10, YARD]);
+    place(state, 1, [sameSquare(state, 1, 0, 5), sameSquare(state, 1, 0, 12), YARD, YARD]);
+
+    applyRoll(state, 2);
+    expect(types(applyMove(state, 0))).toEqual(['move', 'unlock', 'bonus']);
+    expect(state.players[0].kills).toBe(1);
+    expect(mustKill(state, 0)).toBe(false);
+
+    applyRoll(state, 2);
+    expect(types(applyMove(state, 2))).toEqual(['move', 'bonus']);
+    expect(state.players[0].kills).toBe(2);
+
+    applyRoll(state, 2);
+    applyMove(state, 1);
+    expect(state.players[0].tokens[1]).toBe(last + 2);
+  });
+
+  it('never moves a token already in the home column back out', () => {
+    const state = game(2);
+    const home = homeStep(4);
+    place(state, 0, [home - 4, YARD, YARD, YARD]);
+    expect(mustKill(state, 0)).toBe(true);
+    expect(destination(state, 0, 0, 3)).toBe(home - 1);
+    expect(destination(state, 0, 0, 5)).toBeNull();
+  });
+
+  it('locks home again when three sixes take the capture back', () => {
+    const state = game(2);
+    const victim = sameSquare(state, 1, 0, 9);
+    place(state, 0, [3, 20, YARD, YARD]);
+    place(state, 1, [victim, YARD, YARD, YARD]);
+
+    applyRoll(state, 6);
+    applyMove(state, 0);
+    expect(mustKill(state, 0)).toBe(false);
+    applyRoll(state, 6);
+    applyMove(state, 1);
+    applyRoll(state, 6);
+
+    expect(state.players[0].kills).toBe(0);
+    expect(mustKill(state, 0)).toBe(true);
+    expect(state.players[0].tokens).toEqual([3, 20, YARD, YARD]);
+    expect(state.players[1].tokens[0]).toBe(victim);
+  });
+
+  it('keeps a capture made before the run of sixes', () => {
+    const state = game(2);
+    state.players[0].kills = 1;
+    place(state, 0, [3, 20, YARD, YARD]);
+    applyRoll(state, 6);
+    applyMove(state, 0);
+    applyRoll(state, 6);
+    applyMove(state, 1);
+    applyRoll(state, 6);
+    expect(state.players[0].kills).toBe(1);
+  });
+
+  it('does nothing when the rule is off, or in a game saved before it existed', () => {
+    const off = game(4, { killToHome: false });
+    const last = lastTrackStep(4);
+    expect(mustKill(off, 0)).toBe(false);
+    expect(destination({ ...off, players: off.players.map((p) => ({ ...p, tokens: [last, YARD, YARD, YARD] })) }, 0, 0, 2)).toBe(last + 2);
+
+    const old = game(4);
+    delete (old.rules as Partial<Rules>).killToHome;
+    for (const player of old.players) delete player.kills;
+    expect(mustKill(old, 0)).toBe(false);
+  });
+
+  it('makes the bot take the capture rather than run for home', () => {
+    const state = game(2, { safeSquares: false });
+    const last = lastTrackStep(4);
+    place(state, 0, [last - 1, 3, YARD, YARD]);
+    place(state, 1, [sameSquare(state, 1, 0, 7), YARD, YARD, YARD]);
+    applyRoll(state, 4);
+    expect(chooseMove(state)).toBe(1);
+  });
+
+  it('lists the squares of a walk', () => {
+    const last = lastTrackStep(4);
+    expect(walk(4, 4, 7)).toEqual([5, 6, 7]);
+    expect(walk(4, last, LAP)).toEqual([LAP]);
+    expect(walk(4, last - 1, 3)).toEqual([last, LAP, 0, 1, 2, 3]);
+    expect(walk(4, LAP, 5)).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(walk(4, last, last + 3)).toEqual([last + 1, last + 2, last + 3]);
+  });
+});
+
 describe('arrow mode', () => {
   it('is won by the first token home, and places the rest by distance', () => {
     const state = game(3, { mode: 'arrow' });
@@ -372,6 +510,7 @@ describe('reading rules', () => {
       ...DEFAULT_RULES,
       safeSquares: false,
     });
+    expect(readRules({ killToHome: false })?.killToHome).toBe(false);
   });
 
   it('refuses anything malformed', () => {
@@ -411,8 +550,11 @@ describe('whole games', () => {
     state.players.forEach((player, p) => {
       if (player.tokens.length !== 4) throw new Error('Wrong token count');
       for (const step of player.tokens) {
-        if (step < YARD || step > home) throw new Error(`Step out of range: ${step}`);
-        if (step >= 0 && step <= last) {
+        if (step < LAP || step > home) throw new Error(`Step out of range: ${step}`);
+        if (step === LAP && !state.rules.killToHome) throw new Error('Went round again without the rule');
+        // Only a player who has captured may have tokens past the track.
+        if (step > last && mustKill(state, p)) throw new Error('Went home without a capture');
+        if (isOnTrack(state.arms, step)) {
           const index = trackIndex(state.arms, player.seat, step);
           if (!bySquare.has(index)) bySquare.set(index, new Set());
           bySquare.get(index)!.add(p);
@@ -436,6 +578,8 @@ describe('whole games', () => {
     { sixesUndo: false },
     { mode: 'arrow' },
     { mode: 'arrow', blockades: false, sixesUndo: false },
+    { killToHome: false },
+    { killToHome: false, mode: 'arrow', safeSquares: false },
   ];
 
   for (const playerCount of [2, 3, 4, 5, 6]) {

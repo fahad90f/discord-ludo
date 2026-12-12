@@ -14,11 +14,13 @@ import { RulesSheet } from './RulesSheet';
 
 type Switch = Exclude<keyof Rules, 'mode'>;
 
+// One short line each: five of them have to fit beside the board without scrolling.
 const RULE_OPTIONS: { key: Switch; title: string; detail: string }[] = [
-  { key: 'safeSquares', title: 'Safe squares', detail: 'No captures on start and star squares' },
-  { key: 'blockades', title: 'Blocks', detail: 'Two of a colour cannot be captured' },
-  { key: 'sixesUndo', title: 'Three sixes undo', detail: 'A third six takes back the two before it' },
-  { key: 'bonusRolls', title: 'Bonus rolls', detail: 'Roll again after a capture or a token home' },
+  { key: 'killToHome', title: 'Kill to go home', detail: 'No capture, no way into home' },
+  { key: 'safeSquares', title: 'Safe squares', detail: 'Stars and starts are safe' },
+  { key: 'blockades', title: 'Blocks', detail: 'A pair cannot be captured' },
+  { key: 'sixesUndo', title: 'Three sixes undo', detail: 'Third six takes back the run' },
+  { key: 'bonusRolls', title: 'Bonus rolls', detail: 'For a capture or a token home' },
 ];
 
 const MODES: { id: Mode; title: string; detail: string }[] = [

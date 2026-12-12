@@ -20,13 +20,20 @@ The classic game:
 6. Two tokens of one colour on a square form a **block** that cannot be captured. Opponents may pass it, or stop on the same square.
 7. Capturing a token or bringing one home earns another roll.
 8. After a full lap a token turns into its own coloured column. Home needs an **exact** roll.
-9. The first player with all four tokens home wins; the others play on for the remaining places.
+9. **Kill to go home:** until you have captured at least one token, none of yours may turn into that column. A token that reaches the turn walks past it and goes round the board again. A padlock marks every column that is still shut.
+10. The first player with all four tokens home wins; the others play on for the remaining places.
 
-Rules 5, 6 and 7, and the taking back in rule 3, differ between households, so the host can switch each of them off in the lobby. With all of them on (the default) you get the rules above.
+Rules 5, 6, 7 and 9, and the taking back in rule 3, differ between households, so the host can switch each of them off in the lobby. With all of them on (the default) you get the rules above. If a capture is taken back by a third six and it was your only one, your column shuts again.
 
 The host can also pick **Arrow mode**, a quick game: the first player to bring a single token home wins, and the others are placed by how far their tokens have travelled.
 
 Each roll or move has a 20 second timer. When it runs out the move is made for you, and after two timeouts in a row you are put on auto-play until you tap to take over again.
+
+## Kill sounds
+
+Every capture plays a joke sound, the same one for everyone at the table. Out of the box these are eight built-in comic stingers (a sad trombone, a dhol fill, a truck horn and so on), made in code like the rest of the sound.
+
+To use your own clips, put audio files in [`client/src/assets/kill-sounds/`](client/src/assets/kill-sounds/) and deploy. One of them then plays on every capture, in place of the built-in ones. Any of mp3, ogg, opus, wav, m4a, aac, webm or flac works; keep each clip short (anything past 7 seconds is faded out) and small, since players download all of them when a game starts. Only add audio you have the right to use.
 
 ## Run it locally
 

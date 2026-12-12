@@ -74,3 +74,16 @@ export const CubeIcon = ({ flat }: { flat: boolean }) => (
     )}
   </svg>
 );
+
+export const LockIcon = () => (
+  <svg {...base}>
+    <rect x="5" y="10.5" width="14" height="10" rx="2.2" fill="currentColor" stroke="none" />
+    <path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" />
+  </svg>
+);
+
+export const SwordIcon = () => (
+  <svg {...base}>
+    <path d="M19.5 4.5l-9 9M19.5 4.5h-4l-7 7 4 4 7-7zM7 13l4 4M4.5 19.5l3-3" />
+  </svg>
+);
