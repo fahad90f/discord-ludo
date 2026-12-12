@@ -394,7 +394,7 @@ async function play(event: GameEvent): Promise<void> {
       if (event.captures.length > 0) {
         effect('capture', seat, event.to, colorOf(event.p) ?? '');
         sfx.capture();
-        playKillSound(jokeFor(event));
+        const said = playKillSound(jokeFor(event));
         const victims = event.captures.map((capture) => tokenId(capture.p, capture.token));
         victims.forEach(raise);
         await nextFrame();
@@ -404,6 +404,7 @@ async function play(event: GameEvent): Promise<void> {
         }
         const victim = event.captures[0].p;
         toast(`${nameOf(event.p)} captured ${nameOf(victim) === 'You' ? 'you' : nameOf(victim)}`, colorOf(event.p));
+        if (said) toast(`\u201c${said}\u201d`, colorOf(event.p), 2800);
         await sleep(TIMING.capture);
         setState({ flying: [] });
       }

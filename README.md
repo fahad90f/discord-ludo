@@ -31,9 +31,9 @@ Each roll or move has a 20 second timer. When it runs out the move is made for y
 
 ## Kill sounds
 
-Every capture plays a joke sound, the same one for everyone at the table. Out of the box these are eight built-in comic stingers (a sad trombone, a dhol fill, a truck horn and so on), made in code like the rest of the sound.
+Every capture plays a spoken line, the same one for everyone at the table, and shows its words on screen: meme lines and taunts in Urdu, Hindi and Punjabi such as "Maaro! Mujhe maaro!", "Beta, tumse na ho payega!" and "Hun aaya swaad?". They are read by a synthetic voice (made with [`tools/make-kill-voices.py`](tools/make-kill-voices.py)), so nothing is cut from anybody's video.
 
-To use your own clips, put audio files in [`client/src/assets/kill-sounds/`](client/src/assets/kill-sounds/) and deploy. One of them then plays on every capture, in place of the built-in ones. Any of mp3, ogg, opus, wav, m4a, aac, webm or flac works; keep each clip short (anything past 7 seconds is faded out) and small, since players download all of them when a game starts. Only add audio you have the right to use.
+The lines are the audio files in [`client/src/assets/kill-sounds/`](client/src/assets/kill-sounds/). Delete the ones you do not like and add your own clips there, then deploy: whatever is in the folder is what plays. Any of mp3, ogg, opus, wav, m4a, aac, webm or flac works; keep each clip short (anything past 7 seconds is faded out) and small, since players download all of them when a game starts. Only add audio you have the right to use.
 
 ## Run it locally
 
@@ -140,6 +140,7 @@ client/   React + Vite
   src/lib/     state, the animation queue, networking, sound
   src/ui/      lobby, game screen, dice, results
 tests/    rules, rooms across several server instances, and the stores
+tools/    the script that makes the spoken kill lines
 ```
 
 Inside Discord the client signs in through the Embedded App SDK, sends the resulting code to `POST /api/token`, and joins the room named after the activity instance. The server asks Discord who the access token belongs to rather than trusting an id from the browser.
