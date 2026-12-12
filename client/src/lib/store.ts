@@ -11,6 +11,7 @@ import { YARD, homeStep } from '../../../shared/board';
 import type { RoomSnapshot, ServerMessage } from '../../../shared/protocol';
 import type { GameEvent, GameState } from '../../../shared/rules';
 import { TIMING } from '../../../shared/timing';
+import { graphics } from './graphics';
 import { sfx } from './sound';
 
 export interface Effect {
@@ -59,7 +60,11 @@ export interface AppState {
   /** Bumped whenever confetti should fly. */
   celebrations: number;
   muted: boolean;
+  /** Which board is drawn: the 3D scene or the flat one. */
+  view: BoardView;
 }
+
+export type BoardView = '3d' | '2d';
 
 function readMuted(): boolean {
   try {
@@ -67,6 +72,17 @@ function readMuted(): boolean {
   } catch {
     return false;
   }
+}
+
+/** The player's own choice if they made one; otherwise 3D wherever it runs well. */
+function readView(): BoardView {
+  try {
+    const stored = localStorage.getItem('ludo.view');
+    if (stored === '3d' || stored === '2d') return graphics() === 'none' ? '2d' : stored;
+  } catch {
+    // Fall through to the default.
+  }
+  return graphics() === 'fast' ? '3d' : '2d';
 }
 
 let state: AppState = {
@@ -89,6 +105,7 @@ let state: AppState = {
   toasts: [],
   celebrations: 0,
   muted: readMuted(),
+  view: readView(),
 };
 
 const listeners = new Set<() => void>();
@@ -118,6 +135,24 @@ export function toggleMuted(): void {
   } catch {
     // Storage can be unavailable inside the Discord iframe; the toggle still works.
   }
+}
+
+/** Switch boards because the player asked to. */
+export function toggleView(): void {
+  const view: BoardView = state.view === '3d' ? '2d' : '3d';
+  setState({ view });
+  try {
+    localStorage.setItem('ludo.view', view);
+  } catch {
+    // As above.
+  }
+}
+
+/** The 3D board could not run here: fall back to the flat one for this visit. */
+export function leave3d(reason: 'unsupported' | 'slow' | 'lost'): void {
+  if (state.view !== '3d') return;
+  setState({ view: '2d' });
+  if (reason === 'slow') toast('3D was running slowly here, so the flat board is on', null, 4200);
 }
 
 export const tokenId = (p: number, token: number): string => `${p}:${token}`;

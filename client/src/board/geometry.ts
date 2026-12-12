@@ -70,8 +70,8 @@ const ARM_LENGTH = 6;
 export const BOARD_ROUNDING = 0.5;
 export const YARD_ROUNDING = 0.4;
 
-/** Move every edge of a convex polygon inward by `distance`. */
-function inset(polygon: Pt[], distance: number): Pt[] {
+/** Move every edge of a convex polygon inward by `distance` (outward when negative). */
+export function inset(polygon: Pt[], distance: number): Pt[] {
   const n = polygon.length;
   const cx = polygon.reduce((s, p) => s + p.x, 0) / n;
   const cy = polygon.reduce((s, p) => s + p.y, 0) / n;

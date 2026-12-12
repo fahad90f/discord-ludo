@@ -2,15 +2,17 @@ import { type CSSProperties, useCallback, useEffect, useMemo, useState } from 'r
 import { homeStep } from '../../../shared/board';
 import type { Member } from '../../../shared/protocol';
 import type { GameState, PlayerState } from '../../../shared/rules';
-import { Board, type BoardToken } from '../board/Board';
+import type { BoardToken } from '../board/Board';
+import { BoardView } from '../board/BoardView';
 import { paletteOf } from '../lib/colors';
 import { send } from '../lib/net';
-import { markPending, toggleMuted, tokenId, useApp } from '../lib/store';
+import { graphics } from '../lib/graphics';
+import { markPending, toggleMuted, toggleView, tokenId, useApp } from '../lib/store';
 import { useTall } from '../lib/useTall';
 import { Avatar } from './Avatar';
 import { Confetti } from './Confetti';
 import { Dice } from './Dice';
-import { CrownIcon, ExitIcon, EyeIcon, HelpIcon, SoundIcon } from './Icons';
+import { CrownIcon, CubeIcon, ExitIcon, EyeIcon, HelpIcon, SoundIcon } from './Icons';
 import { Results } from './Results';
 import { RulesSheet } from './RulesSheet';
 
@@ -31,6 +33,7 @@ export function Game() {
   const deadline = useApp((s) => s.deadline);
   const effects = useApp((s) => s.effects);
   const muted = useApp((s) => s.muted);
+  const view = useApp((s) => s.view);
   const tall = useTall();
   const [showRules, setShowRules] = useState(false);
   const [confirmEnd, setConfirmEnd] = useState(false);
@@ -113,7 +116,7 @@ export function Game() {
   const currentPalette = paletteOf(current.color);
 
   return (
-    <div className="game" style={{ '--turn': currentPalette.main } as CSSProperties}>
+    <div className={`game${view === '3d' ? ' is-3d' : ''}`} style={{ '--turn': currentPalette.main } as CSSProperties}>
       <aside className="players" aria-label="Players">
         {game.players.map((player, p) => (
           <PlayerCard
@@ -136,7 +139,7 @@ export function Game() {
       </aside>
 
       <main className="stage">
-        <Board
+        <BoardView
           arms={game.arms}
           homeSeat={me >= 0 ? game.players[me].seat : game.players[0].seat}
           tall={tall}
@@ -152,6 +155,8 @@ export function Game() {
           activeSeat={over ? null : current.seat}
           stars={game.rules.safeSquares}
           effects={effects}
+          dice={dice}
+          turnColor={over ? null : current.color}
         />
         <Toasts />
       </main>
@@ -186,6 +191,17 @@ export function Game() {
           <button type="button" className="icon-button" onClick={toggleMuted} aria-label={muted ? 'Turn sound on' : 'Turn sound off'}>
             <SoundIcon off={muted} />
           </button>
+          {graphics() !== 'none' && (
+            <button
+              type="button"
+              className="icon-button"
+              onClick={toggleView}
+              aria-label={view === '3d' ? 'Switch to the flat board' : 'Switch to the 3D board'}
+              title={view === '3d' ? 'Flat board' : '3D board'}
+            >
+              <CubeIcon flat={view === '3d'} />
+            </button>
+          )}
           <button type="button" className="icon-button" onClick={() => setShowRules(true)} aria-label="How to play">
             <HelpIcon />
           </button>

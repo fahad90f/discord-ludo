@@ -63,3 +63,14 @@ export const CheckIcon = () => (
     <path d="M5 12.5l4.5 4.5L19 7.5" />
   </svg>
 );
+
+/** Switches boards: a cube when the 3D board is on offer, a flat tile otherwise. */
+export const CubeIcon = ({ flat }: { flat: boolean }) => (
+  <svg {...base}>
+    {flat ? (
+      <rect x="4.5" y="4.5" width="15" height="15" rx="3" />
+    ) : (
+      <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12L4 7.5M12 12v9" />
+    )}
+  </svg>
+);

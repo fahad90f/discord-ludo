@@ -1508,3 +1508,90 @@ button:focus-visible,
     transition-duration: 200ms;
   }
 }
+
+/* ----- the 3D board -------------------------------------------------------- */
+
+/* The box marks where the board should sit; the picture itself fills the
+   window, behind everything else. */
+.board3d {
+  position: absolute;
+  inset: 0;
+}
+
+.board3d-canvas {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  display: block;
+  animation: fade-in 0.5s ease-out;
+}
+
+.board3d-picks {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* An invisible button over each token that can move; the scene keeps them in
+   place. */
+.board3d-pick {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.board3d-pick:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+}
+
+/* With the scene behind them, the panels turn to dark glass and the dice
+   to a neon cube that matches the one on the board. */
+.is-3d .player {
+  background: rgba(9, 13, 23, 0.6);
+  border-color: rgba(255, 255, 255, 0.07);
+}
+
+.is-3d .player.is-turn {
+  background: color-mix(in srgb, var(--c) 20%, rgba(9, 13, 23, 0.7));
+  border-color: color-mix(in srgb, var(--c) 70%, transparent);
+  box-shadow: 0 0 1.4rem color-mix(in srgb, var(--c) 35%, transparent);
+}
+
+.is-3d .turn-who {
+  text-shadow: 0 0 1.2rem color-mix(in srgb, var(--turn) 70%, transparent);
+}
+
+.is-3d .dice-side {
+  background: #070b15;
+}
+
+.is-3d .dice-face {
+  background: linear-gradient(150deg, #1d2745, #0a0f1e);
+  box-shadow:
+    inset 0 0 0 0.08em color-mix(in srgb, var(--glow) 65%, transparent),
+    inset 0 0 0.7em color-mix(in srgb, var(--glow) 28%, transparent);
+  transition: box-shadow 0.3s;
+}
+
+.is-3d .dice-face .pip {
+  background: color-mix(in srgb, var(--glow) 55%, #fff);
+  box-shadow:
+    0 0 0.3em var(--glow),
+    0 0 0.8em var(--glow);
+}
+
+.is-3d .dice.is-ready .dice-cube {
+  filter: drop-shadow(0 0 0.9rem color-mix(in srgb, var(--glow) 70%, transparent));
+}

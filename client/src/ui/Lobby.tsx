@@ -2,7 +2,8 @@ import { type CSSProperties, useMemo, useState } from 'react';
 import { MAX_PLAYERS, MIN_PLAYERS, YARD, armsFor, seatsFor } from '../../../shared/board';
 import { COLOR_IDS, type Member } from '../../../shared/protocol';
 import type { Rules } from '../../../shared/rules';
-import { Board, type BoardToken } from '../board/Board';
+import type { BoardToken } from '../board/Board';
+import { BoardView } from '../board/BoardView';
 import { PALETTE } from '../lib/colors';
 import { send } from '../lib/net';
 import { useApp } from '../lib/store';
@@ -189,13 +190,14 @@ export function Lobby() {
       </section>
 
       <section className="lobby-preview" aria-hidden="true">
-        <Board
+        <BoardView
           arms={arms}
           homeSeat={mySeat}
           tall={tall}
           seatColors={preview.seatColors}
           tokens={preview.tokens}
           stars={room.rules.safeSquares}
+          showcase
         />
       </section>
 
