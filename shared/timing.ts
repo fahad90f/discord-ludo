@@ -22,6 +22,8 @@ export const TIMING = {
   home: 500,
   /** "No move" and "three sixes" notices. */
   notice: 1000,
+  /** Tokens going back to where they stood before a run of three sixes. */
+  undo: 800,
   bonus: 350,
   turn: 300,
   finish: 1400,
@@ -36,8 +38,9 @@ export function eventTime(event: GameEvent): number {
       return walk + TIMING.land + (event.captures.length > 0 ? TIMING.capture : 0);
     }
     case 'nomove':
-    case 'sixes':
       return TIMING.notice;
+    case 'sixes':
+      return TIMING.notice + (event.undone?.length ? TIMING.undo : 0);
     case 'bonus':
       return TIMING.bonus;
     case 'turn':

@@ -4,7 +4,7 @@
  */
 
 import { YARD, homeStep, isSafeIndex, lastTrackStep, trackIndex, trackLength } from './board.js';
-import { type GameState, destination } from './rules.js';
+import { type GameState, capturesAt, destination } from './rules.js';
 
 /** Number of opposing tokens that could reach `index` with one roll. */
 function threats(state: GameState, p: number, index: number): number {
@@ -30,6 +30,8 @@ export function chooseMove(state: GameState): number {
   const home = homeStep(state.arms);
   const last = lastTrackStep(state.arms);
   const safe = (index: number) => state.rules.safeSquares && isSafeIndex(index);
+  // In arrow mode one token home wins, so the front runner matters most.
+  const arrow = state.rules.mode === 'arrow';
 
   let best = state.movable[0];
   let bestScore = -Infinity;
@@ -39,7 +41,7 @@ export function chooseMove(state: GameState): number {
     const to = destination(state, p, token, die);
     if (to === null) continue;
 
-    let score = to / home; // prefer advancing the front runner a little
+    let score = (to / home) * (arrow ? 30 : 1); // prefer advancing the front runner
 
     if (to === home) score += 40;
     if (from === YARD) score += 25;
@@ -48,14 +50,9 @@ export function chooseMove(state: GameState): number {
       const index = trackIndex(state.arms, player.seat, to);
       if (!safe(index)) {
         // Capture, worth more the further the victim has travelled.
-        state.players.forEach((other, q) => {
-          if (q === p) return;
-          for (const step of other.tokens) {
-            if (step >= 0 && step <= last && trackIndex(state.arms, other.seat, step) === index) {
-              score += 50 + (step / home) * 30;
-            }
-          }
-        });
+        for (const capture of capturesAt(state, p, index)) {
+          score += 50 + (capture.from / home) * (arrow ? 70 : 30);
+        }
         const joinsOwn = player.tokens.some((step, t) => t !== token && step === to);
         if (joinsOwn && state.rules.blockades) score += 12;
         else score -= threats(state, p, index) * 8;

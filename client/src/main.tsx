@@ -1,4 +1,5 @@
-import '@fontsource-variable/outfit';
+import '@fontsource-variable/exo-2';
+import '@fontsource-variable/orbitron';
 import './styles.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';

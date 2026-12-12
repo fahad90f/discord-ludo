@@ -179,6 +179,8 @@ export function Game() {
           onRoll={roll}
         />
 
+        {game.rules.mode === 'arrow' && <p className="mode-chip">Arrow mode · first token home wins</p>}
+
         {myMember?.auto && !over ? (
           <button type="button" className="resume" onClick={() => send({ type: 'resume' })}>
             Auto-play is on. Tap to take over
@@ -257,6 +259,7 @@ function PlayerCard({ game, player, member, isMe, isTurn, deadline, turnTime }: 
   const palette = paletteOf(player.color);
   const home = homeStep(game.arms);
   const done = player.tokens.filter((step) => step === home).length;
+  const lead = Math.max(0, ...player.tokens) / home;
 
   let status: string | null = null;
   if (player.place) status = ORDINAL[player.place];
@@ -283,11 +286,23 @@ function PlayerCard({ game, player, member, isMe, isTurn, deadline, turnTime }: 
           )}
           {status && <span className="tag">{status}</span>}
         </span>
-        <span className="pips" aria-label={`${done} of 4 tokens home`}>
-          {player.tokens.map((_, i) => (
-            <i key={i} className={i < done ? 'is-home' : undefined} />
-          ))}
-        </span>
+        {game.rules.mode === 'arrow' ? (
+          // One token home wins, so show how far the leader has got.
+          <span
+            className="lead"
+            role="img"
+            aria-label={`Leading token ${Math.round(lead * 100)}% of the way home`}
+            style={{ '--lead': `${lead * 100}%` } as CSSProperties}
+          >
+            <i />
+          </span>
+        ) : (
+          <span className="pips" role="img" aria-label={`${done} of 4 tokens home`}>
+            {player.tokens.map((_, i) => (
+              <i key={i} className={i < done ? 'is-home' : undefined} />
+            ))}
+          </span>
+        )}
       </span>
     </div>
   );

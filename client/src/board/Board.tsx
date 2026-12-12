@@ -51,43 +51,54 @@ interface BaseProps {
   shadow: string;
 }
 
+/** A dark panel carrying a little of the given colour. */
+const panel = (color: string) => `color-mix(in srgb, ${color} 17%, #070b18)`;
+
 const BoardBase = memo(function BoardBase({ board, seatColors, stars, shadow }: BaseProps) {
   const palette = (arm: number) => paletteOf(seatColors[arm]);
 
   return (
     <g>
+      {/* A lit rim in the colour of whoever's turn it is, then the dark board on top. */}
       <polygon
-        className="board-base"
+        className="board-edge"
         filter={`url(#${shadow})`}
         points={points(board.outline)}
-        strokeWidth={BOARD_ROUNDING * 2}
+        strokeWidth={BOARD_ROUNDING * 2 + 0.2}
         strokeLinejoin="round"
       />
+      <polygon className="board-base" points={points(board.outline)} strokeWidth={BOARD_ROUNDING * 2} strokeLinejoin="round" />
 
       {board.yards.map((yard, arm) => {
         const p = palette(arm);
         const taken = seatColors[arm] !== null;
         return (
           <g key={arm}>
+            {/* The same shape twice: the colour, then a dark panel that leaves a thin lit border. */}
             <polygon
               points={points(yard.shape)}
               fill={p.main}
               stroke={p.main}
               strokeWidth={YARD_ROUNDING * 2}
               strokeLinejoin="round"
+              opacity={taken ? 1 : 0.4}
             />
-            <circle cx={yard.center.x} cy={yard.center.y} r={yard.radius} fill="#fff" opacity={taken ? 1 : 0.7} />
+            <polygon
+              points={points(yard.shape)}
+              style={{ fill: panel(p.main), stroke: panel(p.main) }}
+              strokeWidth={YARD_ROUNDING * 2 - 0.16}
+              strokeLinejoin="round"
+            />
+            <circle
+              className="yard-dish"
+              cx={yard.center.x}
+              cy={yard.center.y}
+              r={yard.radius}
+              stroke={p.main}
+              strokeOpacity={taken ? 0.9 : 0.3}
+            />
             {yard.slots.map((slot, i) => (
-              <circle
-                key={i}
-                cx={slot.x}
-                cy={slot.y}
-                r={0.43}
-                fill={p.soft}
-                stroke={p.main}
-                strokeOpacity={0.35}
-                strokeWidth={0.05}
-              />
+              <circle key={i} className="yard-slot" cx={slot.x} cy={slot.y} r={0.43} stroke={p.main} strokeOpacity={0.55} />
             ))}
           </g>
         );
@@ -215,7 +226,7 @@ export function Board({
           return (
             <g key={token.id} className={classes} style={style}>
               <g className="token-body">
-                <ellipse className="token-shadow" cx={0.02} cy={0.08} rx={0.38} ry={0.36} />
+                <circle className="token-halo" r={0.5} fill={p.main} />
                 <circle className="token-rim" r={0.37} />
                 <circle r={0.285} fill={p.main} />
                 <circle r={0.285} fill={`url(#${shine})`} />

@@ -17,10 +17,12 @@ import {
   type Rules,
   applyMove,
   applyRoll,
+  capturesAt,
   createGame,
   destination,
   distinctMoves,
   legalMoves,
+  readRules,
 } from '../shared/rules';
 
 const COLORS = ['red', 'blue', 'green', 'yellow', 'purple', 'orange'];
@@ -103,7 +105,7 @@ describe('leaving the yard', () => {
 });
 
 describe('sixes', () => {
-  it('voids the third six in a row', () => {
+  it('voids the third six in a row and takes back the first two', () => {
     const state = game(2);
     applyRoll(state, 6);
     applyMove(state, 0);
@@ -112,9 +114,53 @@ describe('sixes', () => {
     expect(state.players[0].tokens[0]).toBe(6);
     const events = applyRoll(state, 6);
     expect(types(events)).toEqual(['roll', 'sixes', 'turn']);
-    expect(state.players[0].tokens[0]).toBe(6);
+    expect(events[1]).toEqual({ t: 'sixes', p: 0, undone: [{ p: 0, token: 0, from: 6, to: YARD }] });
+    expect(state.players[0].tokens).toEqual([YARD, YARD, YARD, YARD]);
     expect(state.turn).toBe(1);
     expect(state.sixes).toBe(0);
+    expect(state.rewind).toBeNull();
+  });
+
+  it('keeps the moves when the undo rule is off', () => {
+    const state = game(2, { sixesUndo: false });
+    applyRoll(state, 6);
+    applyMove(state, 0);
+    applyRoll(state, 6);
+    applyMove(state, 0);
+    const events = applyRoll(state, 6);
+    expect(events[1]).toEqual({ t: 'sixes', p: 0, undone: [] });
+    expect(state.players[0].tokens[0]).toBe(6);
+    expect(state.turn).toBe(1);
+  });
+
+  it('gives back a token captured with one of the sixes', () => {
+    const state = game(2);
+    place(state, 0, [4, 20, YARD, YARD]);
+    const victim = sameSquare(state, 1, 0, 10);
+    place(state, 1, [victim, YARD, YARD, YARD]);
+    applyRoll(state, 6);
+    applyMove(state, 0); // 4 -> 10, captures
+    expect(state.players[1].tokens[0]).toBe(YARD);
+    applyRoll(state, 6);
+    applyMove(state, 1); // 20 -> 26
+    applyRoll(state, 6);
+    expect(state.players[0].tokens).toEqual([4, 20, YARD, YARD]);
+    expect(state.players[1].tokens[0]).toBe(victim);
+  });
+
+  it('only takes back the sixes, not what came before them', () => {
+    const state = game(2);
+    place(state, 0, [4, YARD, YARD, YARD]);
+    place(state, 1, [sameSquare(state, 1, 0, 7), YARD, YARD, YARD]);
+    applyRoll(state, 3);
+    applyMove(state, 0); // 4 -> 7, captures, earns a roll
+    applyRoll(state, 6);
+    applyMove(state, 0);
+    applyRoll(state, 6);
+    applyMove(state, 0);
+    applyRoll(state, 6);
+    expect(state.players[0].tokens[0]).toBe(7);
+    expect(state.players[1].tokens[0]).toBe(YARD);
   });
 
   it('resets the count on any other number', () => {
@@ -193,14 +239,27 @@ describe('capturing', () => {
 });
 
 describe('blocks', () => {
-  it('cannot be landed on or passed', () => {
+  it('can be passed, and stood beside, but not captured', () => {
     const state = game(2);
     place(state, 1, [5, 5, YARD, YARD]);
     const block = sameSquare(state, 0, 1, 5);
     place(state, 0, [block - 3, YARD, YARD, YARD]);
-    expect(destination(state, 0, 0, 3)).toBeNull(); // landing on it
-    expect(destination(state, 0, 0, 5)).toBeNull(); // jumping over it
-    expect(destination(state, 0, 0, 2)).toBe(block - 1); // stopping short
+    expect(destination(state, 0, 0, 5)).toBe(block + 2); // jumping over it
+    expect(destination(state, 0, 0, 3)).toBe(block); // stopping on it
+    applyRoll(state, 3);
+    const events = applyMove(state, 0);
+    expect((events[0] as Extract<GameEvent, { t: 'move' }>).captures).toEqual([]);
+    expect(state.players[1].tokens).toEqual([5, 5, YARD, YARD]);
+    expect(state.players[0].tokens[0]).toBe(block);
+    expect(state.turn).toBe(1); // no capture, so no extra roll
+  });
+
+  it('protects only the colour that has two there', () => {
+    const state = game(3);
+    place(state, 1, [5, 5, YARD, YARD]);
+    const index = trackIndex(state.arms, state.players[1].seat, 5);
+    place(state, 2, [sameSquare(state, 2, 1, 5), YARD, YARD, YARD]);
+    expect(capturesAt(state, 0, index)).toEqual([{ p: 2, token: 0, from: state.players[2].tokens[0] }]);
   });
 
   it('does not stop the owner', () => {
@@ -208,15 +267,6 @@ describe('blocks', () => {
     place(state, 0, [10, 10, 4, YARD]);
     expect(destination(state, 0, 2, 6)).toBe(10);
     expect(destination(state, 0, 2, 5)).toBe(9);
-  });
-
-  it('shares a safe square but still cannot be passed there', () => {
-    const state = game(2);
-    place(state, 1, [8, 8, YARD, YARD]); // a block on a star
-    const star = sameSquare(state, 0, 1, 8);
-    place(state, 0, [star - 2, YARD, YARD, YARD]);
-    expect(destination(state, 0, 0, 2)).toBe(star);
-    expect(destination(state, 0, 0, 3)).toBeNull();
   });
 
   it('are captured together when blockades are off', () => {
@@ -291,6 +341,46 @@ describe('getting home', () => {
   });
 });
 
+describe('arrow mode', () => {
+  it('is won by the first token home, and places the rest by distance', () => {
+    const state = game(3, { mode: 'arrow' });
+    const home = homeStep(state.arms);
+    place(state, 0, [home - 2, YARD, YARD, YARD]);
+    place(state, 1, [3, YARD, YARD, YARD]);
+    place(state, 2, [30, 12, YARD, YARD]);
+    applyRoll(state, 2);
+    const events = applyMove(state, 0);
+    expect(types(events)).toEqual(['move', 'finish', 'over']);
+    expect(state.phase).toBe('over');
+    expect(state.players.map((p) => p.place)).toEqual([1, 3, 2]);
+  });
+
+  it('does not end the classic game', () => {
+    const state = game(2);
+    const home = homeStep(state.arms);
+    place(state, 0, [home - 2, YARD, YARD, YARD]);
+    applyRoll(state, 2);
+    applyMove(state, 0);
+    expect(state.phase).toBe('roll');
+    expect(state.players[0].place).toBeNull();
+  });
+});
+
+describe('reading rules', () => {
+  it('fills in settings an older room does not have', () => {
+    expect(readRules({ safeSquares: false, blockades: true, bonusRolls: true })).toEqual({
+      ...DEFAULT_RULES,
+      safeSquares: false,
+    });
+  });
+
+  it('refuses anything malformed', () => {
+    expect(readRules(null)).toBeNull();
+    expect(readRules({ mode: 'turbo' })).toBeNull();
+    expect(readRules({ blockades: 'yes' })).toBeNull();
+  });
+});
+
 describe('distinct moves', () => {
   it('treats tokens on the same square as one choice', () => {
     const state = game(2);
@@ -329,8 +419,9 @@ describe('whole games', () => {
         }
       }
     });
-    // Two colours can only ever share a safe square.
+    // Without blocks, two colours can only ever share a safe square.
     for (const [index, owners] of bySquare) {
+      if (state.rules.blockades) break;
       if (owners.size > 1 && !(state.rules.safeSquares && isSafeIndex(index))) {
         throw new Error(`Two colours share unsafe square ${index}`);
       }
@@ -342,6 +433,9 @@ describe('whole games', () => {
     { blockades: false },
     { safeSquares: false },
     { bonusRolls: false, blockades: false, safeSquares: false },
+    { sixesUndo: false },
+    { mode: 'arrow' },
+    { mode: 'arrow', blockades: false, sixesUndo: false },
   ];
 
   for (const playerCount of [2, 3, 4, 5, 6]) {

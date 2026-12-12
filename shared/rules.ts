@@ -4,17 +4,19 @@
  *
  * Rules implemented (the classic game):
  *  - Four tokens each. A 6 is needed to bring a token out of the yard.
- *  - A 6 earns another roll. A third 6 in a row is void and ends the turn.
+ *  - A 6 earns another roll. A third 6 in a row is void and ends the turn,
+ *    and takes back the moves made with the two sixes before it.
  *  - Tokens move clockwise by exactly the number rolled; if a move is
  *    possible it must be made.
  *  - Landing on an opponent sends it back to its yard.
  *  - Start squares and star squares are safe: nothing is captured there.
- *  - Two tokens of one colour on a square form a block that opponents can
- *    neither capture nor pass.
+ *  - Two tokens of one colour on a square form a block that cannot be
+ *    captured. Other tokens may pass it, and may stop beside it.
  *  - Home must be reached by exact count.
  *  - Capturing a token or bringing one home earns another roll.
  *  - The first player with all four tokens home wins; the rest play on for
  *    the remaining places.
+ *  - Arrow mode: the first player to bring a single token home wins.
  */
 
 import {
@@ -27,20 +29,51 @@ import {
   trackIndex,
 } from './board.js';
 
+/** 'arrow': the first player to bring one token home wins the game. */
+export type Mode = 'classic' | 'arrow';
+
 export interface Rules {
+  mode: Mode;
   /** Start squares and star squares protect tokens from capture. */
   safeSquares: boolean;
-  /** Two tokens of one colour block the square for opponents. */
+  /** Two tokens of one colour on a square cannot be captured. */
   blockades: boolean;
   /** Capturing a token or reaching home earns another roll. */
   bonusRolls: boolean;
+  /** A third six in a row also takes back the moves made with the first two. */
+  sixesUndo: boolean;
 }
 
 export const DEFAULT_RULES: Rules = {
+  mode: 'classic',
   safeSquares: true,
   blockades: true,
   bonusRolls: true,
+  sixesUndo: true,
 };
+
+const SWITCHES = ['safeSquares', 'blockades', 'bonusRolls', 'sixesUndo'] as const;
+
+/**
+ * Check rules that came from outside (a message, or a room saved by an older
+ * version). Anything missing takes its default; null if something is wrong.
+ */
+export function readRules(input: unknown): Rules | null {
+  if (typeof input !== 'object' || input === null) return null;
+  const given = input as Record<string, unknown>;
+  const rules: Rules = { ...DEFAULT_RULES };
+  for (const key of SWITCHES) {
+    const value = given[key];
+    if (value === undefined) continue;
+    if (typeof value !== 'boolean') return null;
+    rules[key] = value;
+  }
+  if (given.mode !== undefined) {
+    if (given.mode !== 'classic' && given.mode !== 'arrow') return null;
+    rules.mode = given.mode;
+  }
+  return rules;
+}
 
 export interface PlayerState {
   /** Member id (Discord user id, guest id or bot id). */
@@ -68,6 +101,11 @@ export interface GameState {
   die: number | null;
   /** Sixes rolled in a row during the current turn. */
   sixes: number;
+  /**
+   * Everyone's tokens as they stood before the first six of the current run,
+   * kept so a third six can put them back.
+   */
+  rewind?: number[][] | null;
   /** Tokens of the current player that may move with `die`. */
   movable: number[];
   /** How many players have finished so far. */
@@ -80,6 +118,14 @@ export interface Capture {
   from: number;
 }
 
+/** A token put back where it stood by a third six. `p` may be any player. */
+export interface Undone {
+  p: number;
+  token: number;
+  from: number;
+  to: number;
+}
+
 export type BonusReason = 'six' | 'capture' | 'home';
 
 /** What happened, in order, so clients can animate it. `p` indexes players. */
@@ -87,7 +133,7 @@ export type GameEvent =
   | { t: 'roll'; p: number; value: number }
   | { t: 'move'; p: number; token: number; from: number; to: number; captures: Capture[] }
   | { t: 'nomove'; p: number }
-  | { t: 'sixes'; p: number }
+  | { t: 'sixes'; p: number; undone: Undone[] }
   | { t: 'bonus'; p: number; reason: BonusReason }
   | { t: 'turn'; p: number }
   | { t: 'finish'; p: number; place: number }
@@ -128,21 +174,26 @@ export function createGame(
 const isSafe = (state: GameState, index: number): boolean =>
   state.rules.safeSquares && isSafeIndex(index);
 
-/** Does any player other than `p` hold a block on this track square? */
-function opposingBlockAt(state: GameState, p: number, index: number): boolean {
+/**
+ * The opposing tokens that player `p` sends back to their yards by landing on
+ * this track square. Two or more of one colour stand as a block and stay.
+ */
+export function capturesAt(state: GameState, p: number, index: number): Capture[] {
+  if (isSafe(state, index)) return [];
   const last = lastTrackStep(state.arms);
-  for (let q = 0; q < state.players.length; q++) {
-    if (q === p) continue;
-    const other = state.players[q];
-    let count = 0;
-    for (const step of other.tokens) {
+  const captures: Capture[] = [];
+  state.players.forEach((other, q) => {
+    if (q === p) return;
+    const here: Capture[] = [];
+    other.tokens.forEach((step, token) => {
       if (step >= 0 && step <= last && trackIndex(state.arms, other.seat, step) === index) {
-        count++;
+        here.push({ p: q, token, from: step });
       }
-    }
-    if (count >= 2) return true;
-  }
-  return false;
+    });
+    if (state.rules.blockades && here.length >= 2) return;
+    captures.push(...here);
+  });
+  return captures;
 }
 
 /** Where a token would land with this roll, or null if it cannot move. */
@@ -150,26 +201,12 @@ export function destination(state: GameState, p: number, token: number, die: num
   const player = state.players[p];
   const from = player.tokens[token];
   const home = homeStep(state.arms);
-  const last = lastTrackStep(state.arms);
 
   if (from === home) return null;
   if (from === YARD && die !== 6) return null;
 
   const to = from === YARD ? 0 : from + die;
   if (to > home) return null; // home needs an exact roll
-
-  if (state.rules.blockades) {
-    // A block cannot be passed...
-    for (let step = from + 1; step < to && from !== YARD; step++) {
-      if (step > last) break;
-      if (opposingBlockAt(state, p, trackIndex(state.arms, player.seat, step))) return null;
-    }
-    // ...or landed on, unless the square is safe and therefore shared.
-    if (to <= last) {
-      const index = trackIndex(state.arms, player.seat, to);
-      if (!isSafe(state, index) && opposingBlockAt(state, p, index)) return null;
-    }
-  }
   return to;
 }
 
@@ -204,6 +241,7 @@ function nextTurn(state: GameState, events: GameEvent[]): void {
   state.turn = turn;
   state.phase = 'roll';
   state.sixes = 0;
+  state.rewind = null;
   state.movable = [];
   events.push({ t: 'turn', p: turn });
 }
@@ -225,14 +263,31 @@ export function applyRoll(state: GameState, value: number): GameEvent[] {
 
   if (value === 6) {
     state.sixes++;
+    if (state.sixes === 1 && state.rules.sixesUndo) {
+      state.rewind = state.players.map((player) => [...player.tokens]);
+    }
     if (state.sixes === 3) {
-      // Third six in a row: the roll is void and the turn is lost.
-      events.push({ t: 'sixes', p });
+      // Third six in a row: the roll is void, the turn is lost, and whatever
+      // the first two sixes did (captures included) is taken back.
+      const undone: Undone[] = [];
+      const before = state.rules.sixesUndo ? state.rewind : null;
+      if (before) {
+        state.players.forEach((player, q) => {
+          player.tokens.forEach((step, token) => {
+            const was = before[q][token];
+            if (was === step) return;
+            undone.push({ p: q, token, from: step, to: was });
+            player.tokens[token] = was;
+          });
+        });
+      }
+      events.push({ t: 'sixes', p, undone });
       nextTurn(state, events);
       return events;
     }
   } else {
     state.sixes = 0;
+    state.rewind = null;
   }
 
   const movable = legalMoves(state, p, value);
@@ -264,23 +319,25 @@ export function applyMove(state: GameState, token: number): GameEvent[] {
 
   player.tokens[token] = to;
 
-  const captures: Capture[] = [];
-  if (to <= last) {
-    const index = trackIndex(state.arms, player.seat, to);
-    if (!isSafe(state, index)) {
-      state.players.forEach((other, q) => {
-        if (q === p) return;
-        other.tokens.forEach((step, t) => {
-          if (step >= 0 && step <= last && trackIndex(state.arms, other.seat, step) === index) {
-            captures.push({ p: q, token: t, from: step });
-            other.tokens[t] = YARD;
-          }
-        });
-      });
-    }
-  }
+  const captures = to <= last ? capturesAt(state, p, trackIndex(state.arms, player.seat, to)) : [];
+  for (const capture of captures) state.players[capture.p].tokens[capture.token] = YARD;
   events.push({ t: 'move', p, token, from, to, captures });
   state.movable = [];
+
+  if (state.rules.mode === 'arrow' && to === home) {
+    // Arrow mode: the first token home wins. The others are placed by how far
+    // their tokens have travelled.
+    player.place = ++state.finished;
+    events.push({ t: 'finish', p, place: player.place });
+    const others = state.players
+      .map((_, q) => q)
+      .filter((q) => state.players[q].place === null)
+      .sort((a, b) => progress(state, b) - progress(state, a) || a - b);
+    for (const q of others) state.players[q].place = ++state.finished;
+    state.phase = 'over';
+    events.push({ t: 'over' });
+    return events;
+  }
 
   if (player.tokens.every((step) => step === home)) {
     player.place = ++state.finished;

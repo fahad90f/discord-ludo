@@ -14,15 +14,17 @@ The classic game:
 
 1. Each player has four tokens. A **6** is needed to bring a token out of the yard onto the start square.
 2. Move one token clockwise by exactly the number rolled. If a move is possible it must be made.
-3. A **6** earns another roll. A third 6 in a row is void and ends the turn.
+3. A **6** earns another roll. A third 6 in a row is void and ends the turn, and the moves made with the first two sixes are taken back (captures included).
 4. Landing on an opponent's token sends it back to its yard.
 5. Start squares and star squares are **safe**: nothing is captured there.
-6. Two tokens of one colour on a square form a **block**. Opponents cannot capture it or pass it.
+6. Two tokens of one colour on a square form a **block** that cannot be captured. Opponents may pass it, or stop on the same square.
 7. Capturing a token or bringing one home earns another roll.
 8. After a full lap a token turns into its own coloured column. Home needs an **exact** roll.
 9. The first player with all four tokens home wins; the others play on for the remaining places.
 
-Rules 5, 6 and 7 differ between households, so the host can switch each of them off in the lobby. With all three on (the default) you get the rules above.
+Rules 5, 6 and 7, and the taking back in rule 3, differ between households, so the host can switch each of them off in the lobby. With all of them on (the default) you get the rules above.
+
+The host can also pick **Arrow mode**, a quick game: the first player to bring a single token home wins, and the others are placed by how far their tokens have travelled.
 
 Each roll or move has a 20 second timer. When it runs out the move is made for you, and after two timeouts in a row you are put on auto-play until you tap to take over again.
 

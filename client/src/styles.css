@@ -1,17 +1,23 @@
 /* ----- foundations ---------------------------------------------------------- */
 
 :root {
-  --bg-0: #0b0d13;
-  --bg-1: #171b28;
-  --panel: rgba(255, 255, 255, 0.05);
-  --panel-strong: rgba(255, 255, 255, 0.09);
-  --line: rgba(255, 255, 255, 0.1);
-  --text: #f3f5f9;
-  --muted: #9aa3b5;
-  --accent: #5865f2;
-  --accent-hover: #6d79f6;
-  --danger: #e5484d;
-  --board: #eef1f6;
+  --bg-0: #03050b;
+  --bg-1: #0a1024;
+  --text: #eaf4ff;
+  --muted: #8a9bbb;
+  --cyan: #2fe6ff;
+  --violet: #8a5cff;
+  --magenta: #ff3dd4;
+  --danger: #ff4d6d;
+  --gold: #ffd166;
+  /* Panels: a dark fill inside a thin lit edge, with two corners cut off. */
+  --edge-dim: rgba(120, 190, 255, 0.2);
+  --edge-lit: rgba(110, 215, 255, 0.62);
+  --fill-dim: rgba(7, 12, 26, 0.84);
+  --fill-lit: rgba(18, 30, 60, 0.92);
+  --line: rgba(120, 180, 255, 0.14);
+  --display: 'Orbitron Variable', 'Exo 2 Variable', system-ui, sans-serif;
+  --body: 'Exo 2 Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
   color-scheme: dark;
 }
 
@@ -31,10 +37,15 @@ body {
   margin: 0;
   height: 100%;
   overflow: hidden;
-  font-family: 'Outfit Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-family: var(--body);
+  font-weight: 500;
   color: var(--text);
+  /* Seen behind the flat board, and until the 3D scene has loaded. */
   background:
-    radial-gradient(120% 90% at 50% 0%, var(--bg-1), transparent 70%),
+    radial-gradient(60% 50% at 12% 0%, rgba(138, 92, 255, 0.24), transparent 70%),
+    radial-gradient(55% 50% at 92% 100%, rgba(47, 230, 255, 0.16), transparent 70%),
+    linear-gradient(rgba(90, 150, 255, 0.05) 1px, transparent 1px) 0 0 / 3.2rem 3.2rem,
+    linear-gradient(90deg, rgba(90, 150, 255, 0.05) 1px, transparent 1px) 0 0 / 3.2rem 3.2rem,
     var(--bg-0);
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
@@ -69,8 +80,88 @@ button {
 button:focus-visible,
 .token-hit:focus-visible,
 .switch:focus-visible {
-  outline: 0.16rem solid #fff;
-  outline-offset: 0.16rem;
+  outline: 0.14rem solid var(--cyan);
+  outline-offset: 0.18rem;
+}
+
+/* Small capitals in the display face: section names and status words. */
+.label {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  color: var(--muted);
+  font-family: var(--display);
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+
+.label::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  align-self: center;
+  background: linear-gradient(90deg, var(--line), transparent);
+}
+
+.label small {
+  font-family: var(--body);
+  font-size: 0.8rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* ----- cut-corner panels ------------------------------------------------------ */
+
+/* The shape is drawn by a layer behind the content, so a glow put on the
+   element itself is not clipped away with the corners. */
+.primary,
+.secondary,
+.danger,
+.resume,
+.seat,
+.player,
+.toast,
+.mode,
+.ranking li {
+  --cut: 0.6rem;
+  --edge: var(--edge-dim);
+  --fill: var(--fill-dim);
+  position: relative;
+  isolation: isolate;
+  border: 0;
+  background: none;
+}
+
+.primary::before,
+.secondary::before,
+.danger::before,
+.resume::before,
+.seat::before,
+.player::before,
+.toast::before,
+.mode::before,
+.ranking li::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border: 1px solid transparent;
+  background:
+    linear-gradient(135deg, var(--edge) calc(var(--cut) * 0.7071 + 1.5px), transparent 0) border-box,
+    linear-gradient(315deg, var(--edge) calc(var(--cut) * 0.7071 + 1.5px), transparent 0) border-box,
+    linear-gradient(var(--fill), var(--fill)) padding-box,
+    linear-gradient(var(--edge), var(--edge)) border-box;
+  clip-path: polygon(
+    var(--cut) 0,
+    100% 0,
+    100% calc(100% - var(--cut)),
+    calc(100% - var(--cut)) 100%,
+    0 100%,
+    0 var(--cut)
+  );
 }
 
 /* ----- buttons and small parts ------------------------------------------------ */
@@ -78,39 +169,64 @@ button:focus-visible,
 .primary,
 .secondary,
 .danger {
-  border: 0;
-  border-radius: 0.85rem;
-  padding: 0.8rem 1.4rem;
-  font-weight: 650;
-  font-size: 1.05rem;
+  --cut: 0.7rem;
+  padding: 0.85rem 1.4rem;
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: 0.92rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
   cursor: pointer;
   transition:
-    background 0.15s,
+    filter 0.2s,
     transform 0.1s,
     opacity 0.15s;
 }
 
 .primary {
-  background: var(--accent);
-  color: #fff;
-  box-shadow: 0 0.5rem 1.4rem rgba(88, 101, 242, 0.35);
+  color: #04121c;
+  filter: drop-shadow(0 0 0.7rem rgba(47, 230, 255, 0.5));
+}
+
+.primary::before {
+  background: linear-gradient(100deg, var(--cyan), #7fa0ff 55%, var(--violet));
+}
+
+/* A band of light crossing the button. */
+.primary::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(105deg, transparent 40%, rgba(255, 255, 255, 0.55) 50%, transparent 60%) no-repeat;
+  background-size: 250% 100%;
+  background-position: 130% 0;
+  clip-path: polygon(0.7rem 0, 100% 0, 100% calc(100% - 0.7rem), calc(100% - 0.7rem) 100%, 0 100%, 0 0.7rem);
+  animation: sheen 3.2s ease-in-out infinite;
 }
 
 .primary:hover:not(:disabled) {
-  background: var(--accent-hover);
+  filter: drop-shadow(0 0 1.1rem rgba(47, 230, 255, 0.8)) brightness(1.1);
 }
 
 .secondary {
-  background: var(--panel-strong);
+  --edge: var(--edge-lit);
+  --fill: var(--fill-lit);
 }
 
 .secondary:hover {
-  background: rgba(255, 255, 255, 0.14);
+  filter: brightness(1.3);
 }
 
 .danger {
-  background: var(--danger);
-  color: #fff;
+  --edge: var(--danger);
+  --fill: rgba(70, 12, 28, 0.92);
+  color: #ffd3db;
+  filter: drop-shadow(0 0 0.6rem rgba(255, 77, 109, 0.4));
+}
+
+.danger:hover {
+  filter: drop-shadow(0 0 1rem rgba(255, 77, 109, 0.7)) brightness(1.15);
 }
 
 .primary:active:not(:disabled),
@@ -120,9 +236,13 @@ button:focus-visible,
 }
 
 .primary:disabled {
-  opacity: 0.4;
-  box-shadow: none;
+  opacity: 0.35;
+  filter: none;
   cursor: not-allowed;
+}
+
+.primary:disabled::after {
+  animation: none;
 }
 
 .icon-button {
@@ -131,25 +251,30 @@ button:focus-visible,
   width: 2.4rem;
   height: 2.4rem;
   flex: none;
-  border: 0;
-  border-radius: 50%;
-  background: var(--panel);
+  border: 1px solid var(--edge-dim);
+  border-radius: 0.6rem;
+  background: var(--fill-dim);
   color: var(--muted);
-  font-size: 1.25rem;
+  font-size: 1.2rem;
   cursor: pointer;
   transition:
-    background 0.15s,
-    color 0.15s;
+    border-color 0.15s,
+    color 0.15s,
+    box-shadow 0.15s;
 }
 
 .icon-button:hover {
-  background: var(--panel-strong);
-  color: var(--text);
+  border-color: var(--edge-lit);
+  color: var(--cyan);
+  box-shadow:
+    0 0 0.8rem rgba(47, 230, 255, 0.3),
+    inset 0 0 0.6rem rgba(47, 230, 255, 0.14);
 }
 
 .icon-button.small {
   width: 1.7rem;
   height: 1.7rem;
+  border-radius: 0.4rem;
   font-size: 0.95rem;
 }
 
@@ -159,34 +284,38 @@ button:focus-visible,
   cursor: pointer;
   font-weight: 600;
   padding: 0.2rem 0;
-  color: var(--muted);
-  font-size: 0.92rem;
+  color: var(--cyan);
+  font-size: 0.9rem;
   text-decoration: underline;
-  text-underline-offset: 0.2em;
+  text-decoration-color: rgba(47, 230, 255, 0.4);
+  text-underline-offset: 0.25em;
 }
 
 .link-button:hover {
-  color: var(--text);
+  color: #fff;
 }
 
 .tag {
   display: inline-flex;
   align-items: center;
   flex: none;
-  padding: 0.08rem 0.45rem;
-  border-radius: 999px;
-  background: var(--panel-strong);
+  padding: 0.1rem 0.4rem;
+  border: 1px solid var(--edge-dim);
+  border-radius: 0.25rem;
   color: var(--muted);
-  font-size: 0.72rem;
+  font-family: var(--display);
+  font-size: 0.58rem;
   font-weight: 600;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
 }
 
 .tag-host {
   padding: 0;
-  background: none;
-  color: #f9c22e;
+  border: 0;
+  color: var(--gold);
   font-size: 1rem;
+  filter: drop-shadow(0 0 0.3rem rgba(255, 209, 102, 0.7));
 }
 
 .waiting {
@@ -214,7 +343,7 @@ button:focus-visible,
   width: 3rem;
   height: 3rem;
   flex: none;
-  filter: drop-shadow(0 0.4rem 0.9rem rgba(0, 0, 0, 0.35));
+  filter: drop-shadow(0 0 0.7rem rgba(47, 230, 255, 0.45));
 }
 
 /* ----- splash, banner, dialogs ---------------------------------------------- */
@@ -236,7 +365,9 @@ button:focus-visible,
 }
 
 .splash h1 {
-  font-size: 1.5rem;
+  font-family: var(--display);
+  font-size: 1.3rem;
+  letter-spacing: 0.08em;
 }
 
 .splash p {
@@ -251,9 +382,10 @@ button:focus-visible,
   z-index: 30;
   transform: translateX(-50%);
   padding: 0.5rem 1rem;
-  border-radius: 999px;
-  background: #2a1f1f;
-  border: 1px solid rgba(229, 72, 77, 0.5);
+  border-radius: 0.4rem;
+  background: rgba(50, 10, 22, 0.94);
+  border: 1px solid var(--danger);
+  box-shadow: 0 0 1.2rem rgba(255, 77, 109, 0.35);
   font-weight: 600;
   font-size: 0.95rem;
   white-space: nowrap;
@@ -266,21 +398,36 @@ button:focus-visible,
   display: grid;
   place-items: center;
   padding: 1rem;
-  background: rgba(8, 10, 15, 0.66);
-  backdrop-filter: blur(6px);
+  background: rgba(2, 4, 10, 0.72);
+  backdrop-filter: blur(8px);
   animation: fade-in 0.2s ease-out;
 }
 
+/* Sheets scroll, so they are cut directly: nothing sits behind the text. */
 .sheet {
+  --cut: 1.2rem;
   width: min(100%, 30rem);
   max-height: 100%;
   overflow: auto;
-  padding: 1.5rem;
-  border-radius: 1.4rem;
-  background: #1b1f2c;
-  border: 1px solid var(--line);
-  box-shadow: 0 2rem 4rem rgba(0, 0, 0, 0.5);
+  padding: 1.6rem 1.5rem 1.5rem;
+  border: 1px solid transparent;
+  background:
+    linear-gradient(90deg, var(--cyan), var(--violet) 60%, transparent) top / 100% 2px no-repeat border-box,
+    linear-gradient(135deg, var(--edge-lit) calc(var(--cut) * 0.7071 + 1.5px), transparent 0) border-box,
+    linear-gradient(315deg, var(--edge-lit) calc(var(--cut) * 0.7071 + 1.5px), transparent 0) border-box,
+    linear-gradient(160deg, #101a36, #070c1c) padding-box,
+    linear-gradient(var(--edge-dim), var(--edge-dim)) border-box;
+  clip-path: polygon(
+    var(--cut) 0,
+    100% 0,
+    100% calc(100% - var(--cut)),
+    calc(100% - var(--cut)) 100%,
+    0 100%,
+    0 var(--cut)
+  );
   animation: sheet-in 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.15);
+  scrollbar-width: thin;
+  scrollbar-color: var(--edge-dim) transparent;
 }
 
 .sheet-small {
@@ -288,12 +435,15 @@ button:focus-visible,
 }
 
 .sheet h2 {
-  font-size: 1.4rem;
+  font-family: var(--display);
+  font-size: 1.15rem;
   font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 
 .sheet > p {
-  margin-top: 0.5rem;
+  margin-top: 0.6rem;
   color: var(--muted);
 }
 
@@ -318,30 +468,27 @@ button:focus-visible,
   display: grid;
   gap: 0.7rem;
   counter-reset: rule;
-  color: #cfd5e1;
+  color: #c5d2ea;
   line-height: 1.4;
 }
 
 .rule-list li {
   position: relative;
-  padding-left: 2.2rem;
+  padding-left: 2.3rem;
   counter-increment: rule;
 }
 
 .rule-list li::before {
-  content: counter(rule);
+  content: counter(rule, decimal-leading-zero);
   position: absolute;
   left: 0;
-  top: -0.05rem;
-  display: grid;
-  place-items: center;
-  width: 1.5rem;
-  height: 1.5rem;
-  border-radius: 50%;
-  background: var(--panel-strong);
-  color: var(--text);
-  font-size: 0.8rem;
+  top: 0.1rem;
+  color: var(--cyan);
+  font-family: var(--display);
+  font-size: 0.75rem;
   font-weight: 700;
+  letter-spacing: 0.06em;
+  text-shadow: 0 0 0.5rem rgba(47, 230, 255, 0.6);
 }
 
 .rule-list b {
@@ -372,11 +519,11 @@ button:focus-visible,
 .lobby-body {
   display: flex;
   flex-direction: column;
-  gap: 0.8rem;
+  gap: 0.75rem;
   min-height: 0;
   overflow-y: auto;
   scrollbar-width: thin;
-  scrollbar-color: var(--panel-strong) transparent;
+  scrollbar-color: var(--edge-dim) transparent;
 }
 
 .lobby-head,
@@ -396,15 +543,28 @@ button:focus-visible,
 }
 
 .lobby-head h1 {
-  font-size: 1.9rem;
-  font-weight: 750;
-  line-height: 1.1;
-  letter-spacing: -0.01em;
+  width: fit-content;
+  font-family: var(--display);
+  font-size: 2.1rem;
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  background: linear-gradient(95deg, #fff 10%, var(--cyan) 55%, var(--violet));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 0.9rem rgba(47, 230, 255, 0.45));
 }
 
 .lobby-head p {
+  margin-top: 0.2rem;
   color: var(--muted);
-  font-size: 0.95rem;
+  font-family: var(--display);
+  font-size: 0.62rem;
+  font-weight: 500;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
 }
 
 .seats {
@@ -419,27 +579,26 @@ button:focus-visible,
   gap: 0.6rem;
   min-width: 0;
   height: 3.1rem;
-  padding: 0 0.6rem;
-  border-radius: 0.9rem;
-  background: var(--panel);
-  border: 1px solid transparent;
+  padding: 0 0.7rem;
   animation: seat-in 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.2);
 }
 
 .seat-me {
-  border-color: color-mix(in srgb, var(--c) 65%, transparent);
-  background: color-mix(in srgb, var(--c) 14%, transparent);
+  --edge: color-mix(in srgb, var(--c) 85%, #fff);
+  --fill: color-mix(in srgb, var(--c) 20%, #070c1a);
+  filter: drop-shadow(0 0 0.5rem color-mix(in srgb, var(--c) 45%, transparent));
 }
 
 .seat-empty {
-  background: none;
-  border: 1px dashed var(--line);
+  --edge: rgba(120, 190, 255, 0.1);
+  --fill: rgba(7, 12, 26, 0.35);
   color: var(--muted);
-  font-size: 0.9rem;
+  font-size: 0.88rem;
   animation: none;
 }
 
 .seat-add {
+  --edge: rgba(47, 230, 255, 0.35);
   padding: 0;
 }
 
@@ -451,19 +610,18 @@ button:focus-visible,
   width: 100%;
   height: 100%;
   border: 0;
-  border-radius: inherit;
   background: none;
-  color: var(--muted);
+  color: var(--cyan);
   font-weight: 600;
   cursor: pointer;
   transition:
-    background 0.15s,
+    text-shadow 0.15s,
     color 0.15s;
 }
 
 .seat-add button:hover {
-  background: var(--panel);
-  color: var(--text);
+  color: #fff;
+  text-shadow: 0 0 0.8rem var(--cyan);
 }
 
 .seat-avatar {
@@ -471,7 +629,9 @@ button:focus-visible,
   height: 2.2rem;
   flex: none;
   border-radius: 50%;
-  box-shadow: 0 0 0 0.14rem var(--c);
+  box-shadow:
+    0 0 0 0.12rem var(--c),
+    0 0 0.7rem color-mix(in srgb, var(--c) 60%, transparent);
   transition: box-shadow 0.25s;
 }
 
@@ -521,7 +681,7 @@ button:focus-visible,
 .swatches {
   display: flex;
   align-items: center;
-  gap: 0.4rem;
+  gap: 0.45rem;
 }
 
 .swatches-label {
@@ -531,68 +691,117 @@ button:focus-visible,
 .swatch {
   display: grid;
   place-items: center;
-  width: 1.6rem;
-  height: 1.6rem;
+  width: 1.55rem;
+  height: 1.55rem;
   padding: 0;
   border: 0;
-  border-radius: 50%;
+  border-radius: 0.35rem;
   color: #fff;
   font-size: 0.9rem;
   cursor: pointer;
+  transform: rotate(45deg) scale(0.86);
   transition:
     transform 0.15s,
     opacity 0.15s,
     box-shadow 0.15s;
 }
 
+.swatch svg {
+  transform: rotate(-45deg);
+}
+
 .swatch:hover:not(:disabled) {
-  transform: scale(1.15);
+  transform: rotate(45deg) scale(1);
 }
 
 .swatch.is-mine {
+  transform: rotate(45deg) scale(1);
   box-shadow:
-    0 0 0 0.14rem var(--bg-0),
-    0 0 0 0.28rem #fff;
+    0 0 0 0.12rem var(--bg-0),
+    0 0 0 0.22rem #fff,
+    0 0 1rem 0.2rem currentColor;
 }
 
 .swatch:disabled {
-  opacity: 0.22;
+  opacity: 0.2;
   cursor: not-allowed;
 }
 
 .rules-card {
-  padding: 0.7rem 1rem 0.4rem;
-  border-radius: 1rem;
-  background: var(--panel);
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.8rem 0.9rem 0.5rem;
+  border: 1px solid var(--edge-dim);
+  border-radius: 0.5rem;
+  background: var(--fill-dim);
 }
 
-.rules-card h2 {
+/* Game mode: two choices side by side. */
+.modes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
   margin-bottom: 0.3rem;
-  color: var(--muted);
+}
+
+.mode {
+  --cut: 0.5rem;
+  display: grid;
+  gap: 0.1rem;
+  padding: 0.55rem 0.7rem;
+  text-align: left;
+  cursor: pointer;
+  transition: filter 0.2s;
+}
+
+.mode b {
+  font-family: var(--display);
   font-size: 0.8rem;
-  font-weight: 650;
-  letter-spacing: 0.08em;
+  font-weight: 700;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
 }
 
-.rules-card h2 small {
-  font-size: inherit;
-  font-weight: 500;
-  letter-spacing: 0;
-  text-transform: none;
+.mode span {
+  color: var(--muted);
+  font-size: 0.8rem;
+  line-height: 1.2;
+}
+
+.mode.is-on {
+  --edge: var(--cyan);
+  --fill: rgba(14, 44, 66, 0.92);
+  filter: drop-shadow(0 0 0.55rem rgba(47, 230, 255, 0.45));
+}
+
+.mode.is-on b {
+  color: var(--cyan);
+  text-shadow: 0 0 0.7rem rgba(47, 230, 255, 0.7);
+}
+
+.mode:disabled {
+  cursor: default;
+}
+
+.mode:disabled:not(.is-on) {
+  opacity: 0.5;
+}
+
+/* Two columns of switches: the name and the switch, then a line of detail. */
+.rules {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6rem 1.1rem;
+  padding-bottom: 0.3rem;
 }
 
 .rule {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  padding: 0.4rem 0;
+  align-content: start;
+  gap: 0.2rem 0.5rem;
   cursor: pointer;
-}
-
-.rule + .rule {
-  border-top: 1px solid var(--line);
 }
 
 .rule.is-locked {
@@ -600,50 +809,70 @@ button:focus-visible,
 }
 
 .rule-text {
-  display: grid;
-  line-height: 1.25;
+  display: contents;
 }
 
 .rule-text b {
   font-weight: 600;
+  line-height: 1.2;
 }
 
 .rule-text span {
+  grid-column: 1 / -1;
   color: var(--muted);
-  font-size: 0.85rem;
+  font-size: 0.8rem;
+  line-height: 1.25;
+}
+
+.rule .switch {
+  grid-column: 2;
+  grid-row: 1;
 }
 
 .switch {
   appearance: none;
   position: relative;
   flex: none;
-  width: 2.6rem;
-  height: 1.5rem;
+  width: 2.7rem;
+  height: 1.4rem;
   margin: 0;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid var(--edge-dim);
+  border-radius: 0.3rem;
+  background: rgba(4, 8, 18, 0.9);
   cursor: pointer;
-  transition: background 0.2s;
+  transition:
+    border-color 0.2s,
+    box-shadow 0.2s,
+    background 0.2s;
 }
 
 .switch::after {
   content: '';
   position: absolute;
-  top: 0.18rem;
-  left: 0.18rem;
-  width: 1.14rem;
-  height: 1.14rem;
-  border-radius: 50%;
-  background: #fff;
-  transition: transform 0.2s cubic-bezier(0.3, 0.8, 0.3, 1.2);
+  top: 0.16rem;
+  left: 0.16rem;
+  width: 0.95rem;
+  height: 0.95rem;
+  border-radius: 0.18rem;
+  background: #53617e;
+  transition:
+    transform 0.2s cubic-bezier(0.3, 0.8, 0.3, 1.2),
+    background 0.2s,
+    box-shadow 0.2s;
 }
 
 .switch:checked {
-  background: var(--accent);
+  border-color: var(--cyan);
+  background: rgba(47, 230, 255, 0.14);
+  box-shadow:
+    0 0 0.7rem rgba(47, 230, 255, 0.35),
+    inset 0 0 0.5rem rgba(47, 230, 255, 0.2);
 }
 
 .switch:checked::after {
-  transform: translateX(1.1rem);
+  transform: translateX(1.3rem);
+  background: var(--cyan);
+  box-shadow: 0 0 0.6rem var(--cyan);
 }
 
 .switch:disabled {
@@ -703,7 +932,7 @@ button:focus-visible,
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 0.5rem;
+  gap: 0.55rem;
   min-width: 0;
 }
 
@@ -712,20 +941,17 @@ button:focus-visible,
   align-items: center;
   gap: 0.7rem;
   min-width: 0;
-  padding: 0.55rem 0.7rem;
-  border-radius: 1rem;
-  border: 1px solid transparent;
-  background: var(--panel);
+  padding: 0.55rem 0.75rem;
   transition:
-    background 0.3s,
-    border-color 0.3s,
+    filter 0.3s,
     transform 0.3s cubic-bezier(0.3, 0.8, 0.3, 1.2),
     opacity 0.3s;
 }
 
 .player.is-turn {
-  border-color: color-mix(in srgb, var(--c) 70%, transparent);
-  background: color-mix(in srgb, var(--c) 18%, transparent);
+  --edge: color-mix(in srgb, var(--c) 85%, #fff);
+  --fill: color-mix(in srgb, var(--c) 24%, #060a17);
+  filter: drop-shadow(0 0 0.7rem color-mix(in srgb, var(--c) 60%, transparent));
   transform: translateX(0.35rem);
 }
 
@@ -744,12 +970,15 @@ button:focus-visible,
   height: 2.5rem;
   flex: none;
   border-radius: 50%;
-  box-shadow: 0 0 0 0.15rem var(--c);
+  box-shadow:
+    0 0 0 0.13rem var(--c),
+    0 0 0.8rem color-mix(in srgb, var(--c) 55%, transparent);
 }
 
 .player-info {
   display: grid;
-  gap: 0.3rem;
+  gap: 0.35rem;
+  flex: 1;
   min-width: 0;
 }
 
@@ -768,24 +997,42 @@ button:focus-visible,
   white-space: nowrap;
 }
 
+/* One cell per token; it lights up when the token is home. */
 .pips {
   display: flex;
-  gap: 0.25rem;
+  gap: 0.2rem;
 }
 
 .pips i {
-  width: 0.55rem;
-  height: 0.55rem;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.16);
+  width: 0.95rem;
+  height: 0.3rem;
+  background: rgba(140, 180, 255, 0.16);
+  transform: skewX(-24deg);
   transition:
     background 0.3s,
-    transform 0.3s cubic-bezier(0.3, 0.8, 0.3, 1.6);
+    box-shadow 0.3s;
 }
 
 .pips i.is-home {
   background: var(--c);
-  transform: scale(1.15);
+  box-shadow: 0 0 0.5rem var(--c);
+}
+
+/* Arrow mode: how far the leading token has got. */
+.lead {
+  height: 0.3rem;
+  max-width: 6rem;
+  background: rgba(140, 180, 255, 0.16);
+  transform: skewX(-24deg);
+}
+
+.lead i {
+  display: block;
+  height: 100%;
+  width: var(--lead);
+  background: var(--c);
+  box-shadow: 0 0 0.5rem var(--c);
+  transition: width 0.3s;
 }
 
 .watchers {
@@ -797,16 +1044,16 @@ button:focus-visible,
 
 .timer {
   position: absolute;
-  inset: -0.34rem;
+  inset: -0.36rem;
   transform: rotate(-90deg);
   pointer-events: none;
+  filter: drop-shadow(0 0 0.25rem rgba(255, 255, 255, 0.7));
 }
 
 .timer circle {
   fill: none;
   stroke: #fff;
-  stroke-width: 7;
-  stroke-linecap: round;
+  stroke-width: 6;
   stroke-dashoffset: var(--from);
   animation-name: timer-drain, timer-colour;
   animation-timing-function: linear;
@@ -820,13 +1067,13 @@ button:focus-visible,
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 1.2rem;
+  gap: 1.1rem;
   min-width: 0;
 }
 
 .turn {
   display: grid;
-  gap: 0.2rem;
+  gap: 0.3rem;
   justify-items: center;
   min-width: 0;
   max-width: 100%;
@@ -836,26 +1083,45 @@ button:focus-visible,
 .turn-who {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.55rem;
   max-width: 100%;
-  font-size: 1.25rem;
+  font-family: var(--display);
+  font-size: 1rem;
   font-weight: 700;
-  line-height: 1.15;
+  line-height: 1.2;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  text-shadow: 0 0 1.1rem color-mix(in srgb, var(--turn) 80%, transparent);
 }
 
 .turn-dot {
-  width: 0.7rem;
-  height: 0.7rem;
+  width: 0.6rem;
+  height: 0.6rem;
   flex: none;
-  border-radius: 50%;
   background: var(--turn);
+  box-shadow: 0 0 0.7rem var(--turn);
+  transform: rotate(45deg);
   transition: background 0.3s;
 }
 
 .turn-hint {
   min-height: 1.3em;
   color: var(--muted);
-  font-size: 0.95rem;
+  font-size: 0.92rem;
+}
+
+.mode-chip {
+  padding: 0.25rem 0.6rem;
+  border: 1px solid rgba(47, 230, 255, 0.4);
+  border-radius: 0.3rem;
+  color: var(--cyan);
+  font-family: var(--display);
+  font-size: 0.58rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-align: center;
+  text-transform: uppercase;
+  background: rgba(47, 230, 255, 0.08);
 }
 
 .spectating {
@@ -865,11 +1131,10 @@ button:focus-visible,
 }
 
 .resume {
+  --edge: var(--gold);
+  --fill: rgba(60, 44, 8, 0.9);
   padding: 0.6rem 0.9rem;
-  border: 1px solid rgba(249, 194, 46, 0.5);
-  border-radius: 0.8rem;
-  background: rgba(249, 194, 46, 0.12);
-  color: #fbd36b;
+  color: var(--gold);
   font-size: 0.9rem;
   font-weight: 600;
   cursor: pointer;
@@ -895,7 +1160,7 @@ button:focus-visible,
   cursor: default;
 }
 
-/* A soft glow in the current player's colour when the dice can be rolled. */
+/* A glow in the current player's colour when the dice can be rolled. */
 .dice::before {
   content: '';
   position: absolute;
@@ -904,6 +1169,26 @@ button:focus-visible,
   background: radial-gradient(circle, color-mix(in srgb, var(--glow) 55%, transparent), transparent 68%);
   opacity: 0;
   transition: opacity 0.3s;
+}
+
+/* The pad the cube floats over. */
+.dice::after {
+  content: '';
+  position: absolute;
+  left: 16%;
+  right: 16%;
+  bottom: 7%;
+  height: 17%;
+  border: 1px solid color-mix(in srgb, var(--glow) 75%, transparent);
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--glow) 35%, transparent), transparent);
+  box-shadow:
+    0 0 0.9rem color-mix(in srgb, var(--glow) 55%, transparent),
+    inset 0 0 0.5rem color-mix(in srgb, var(--glow) 50%, transparent);
+  opacity: 0.55;
+  transition:
+    opacity 0.3s,
+    border-color 0.3s;
 }
 
 .dice.is-ready {
@@ -915,11 +1200,17 @@ button:focus-visible,
   animation: breathe 1.5s ease-in-out infinite;
 }
 
+.dice.is-ready::after {
+  opacity: 1;
+  animation: pad-pulse 1.5s ease-in-out infinite;
+}
+
 .dice-scene {
   display: block;
   width: var(--size);
   height: var(--size);
   perspective: calc(var(--size) * 6);
+  transform: translateY(-8%);
 }
 
 .dice.is-ready .dice-scene {
@@ -940,7 +1231,7 @@ button:focus-visible,
   width: 100%;
   height: 100%;
   transform-style: preserve-3d;
-  transform: rotateX(-14deg) rotateY(-16deg);
+  transform: rotateX(-18deg) rotateY(-22deg);
 }
 
 .dice-cube {
@@ -952,13 +1243,17 @@ button:focus-visible,
   transition: transform 880ms cubic-bezier(0.18, 0.72, 0.2, 1);
 }
 
-/* Each side is a square in the edge colour with the rounded face on top, which
-   gives the cube bevelled corners without leaving gaps to see through. */
+.dice.is-ready .dice-cube {
+  filter: drop-shadow(0 0 0.9rem color-mix(in srgb, var(--glow) 70%, transparent));
+}
+
+/* Each side is a dark square with the lit face on top, which gives the cube
+   bevelled corners without leaving gaps to see through. */
 .dice-side {
   position: absolute;
   inset: 0;
   border-radius: 9%;
-  background: #c9d0dd;
+  background: #04070f;
   backface-visibility: hidden;
 }
 
@@ -969,8 +1264,14 @@ button:focus-visible,
   grid-template: repeat(3, 1fr) / repeat(3, 1fr);
   gap: 7%;
   padding: 17%;
-  border-radius: 21%;
-  background: linear-gradient(150deg, #ffffff, #e4e8f0);
+  border-radius: 16%;
+  background:
+    linear-gradient(transparent 46%, color-mix(in srgb, var(--glow) 16%, transparent) 50%, transparent 54%),
+    linear-gradient(150deg, #1b2648, #060a17);
+  box-shadow:
+    inset 0 0 0 0.09em color-mix(in srgb, var(--glow) 80%, #fff),
+    inset 0 0 0.9em color-mix(in srgb, var(--glow) 38%, transparent);
+  transition: box-shadow 0.3s;
 }
 
 .dice-face i {
@@ -978,8 +1279,10 @@ button:focus-visible,
 }
 
 .dice-face .pip {
-  background: var(--pip);
-  box-shadow: inset 0 -0.08em 0.12em rgba(0, 0, 0, 0.3);
+  background: color-mix(in srgb, var(--glow) 45%, #fff);
+  box-shadow:
+    0 0 0.3em var(--glow),
+    0 0 0.9em var(--glow);
   transition: background 0.3s;
 }
 
@@ -1002,30 +1305,48 @@ button:focus-visible,
   transform: rotateY(180deg) translateZ(calc(var(--size) / 2));
 }
 
-/* ----- the board (lengths here are in board squares) ------------------------ */
+/* ----- the flat board (lengths here are in board squares) ------------------- */
+
+.board-edge {
+  fill: var(--turn, var(--cyan));
+  stroke: var(--turn, var(--cyan));
+  transition:
+    fill 0.4s,
+    stroke 0.4s;
+}
 
 .board-base {
-  fill: var(--board);
-  stroke: var(--board);
+  fill: #070b18;
+  stroke: #070b18;
+}
+
+.yard-dish {
+  fill: #04060e;
+  stroke-width: 0.05;
+}
+
+.yard-slot {
+  fill: rgba(255, 255, 255, 0.04);
+  stroke-width: 0.045;
 }
 
 .cell {
-  fill: #fff;
-  stroke: #d3d9e4;
+  fill: rgba(150, 190, 255, 0.05);
+  stroke: rgba(130, 185, 255, 0.34);
   stroke-width: 0.035;
 }
 
 .cell-filled {
-  stroke: rgba(20, 28, 45, 0.1);
+  stroke: rgba(255, 255, 255, 0.5);
   stroke-width: 0.035;
 }
 
 .star {
-  fill: #c5ccd9;
+  fill: rgba(190, 215, 255, 0.72);
 }
 
 .star-on-colour {
-  fill: rgba(255, 255, 255, 0.92);
+  fill: rgba(255, 255, 255, 0.95);
 }
 
 .gate {
@@ -1036,19 +1357,21 @@ button:focus-visible,
 }
 
 .centre {
-  stroke: #fff;
+  stroke: #070b18;
   stroke-width: 0.07;
   stroke-linejoin: round;
 }
 
 .centre-dot {
-  fill: #fff;
+  fill: #070b18;
+  stroke: #fff;
+  stroke-width: 0.06;
 }
 
 .yard-ring {
   fill: none;
   stroke: #fff;
-  stroke-width: 0.15;
+  stroke-width: 0.12;
   stroke-linecap: round;
   stroke-dasharray: 0.55 0.4;
   transform-box: fill-box;
@@ -1064,13 +1387,13 @@ button:focus-visible,
   pointer-events: none;
 }
 
-.token-shadow {
-  fill: rgba(15, 20, 35, 0.3);
+.token-halo {
+  opacity: 0.32;
 }
 
 .token-rim {
-  fill: #fff;
-  stroke: rgba(20, 28, 45, 0.3);
+  fill: #f2f7ff;
+  stroke: rgba(4, 8, 18, 0.6);
   stroke-width: 0.03;
 }
 
@@ -1135,25 +1458,26 @@ button:focus-visible,
 }
 
 .toast {
+  --cut: 0.5rem;
+  --edge: color-mix(in srgb, var(--c) 70%, var(--edge-lit));
+  --fill: rgba(5, 9, 20, 0.94);
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  padding: 0.5rem 1rem;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 999px;
-  background: rgba(17, 20, 29, 0.94);
-  box-shadow: 0 0.5rem 1.5rem rgba(0, 0, 0, 0.4);
-  font-size: 0.98rem;
+  gap: 0.6rem;
+  padding: 0.5rem 1.1rem;
+  font-size: 0.95rem;
   font-weight: 600;
   white-space: nowrap;
+  filter: drop-shadow(0 0 0.6rem color-mix(in srgb, var(--c) 35%, transparent));
   animation: toast-in 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.3);
 }
 
 .toast i {
-  width: 0.65rem;
-  height: 0.65rem;
-  border-radius: 50%;
+  width: 0.55rem;
+  height: 0.55rem;
   background: var(--c);
+  box-shadow: 0 0 0.6rem var(--c);
+  transform: rotate(45deg);
 }
 
 .confetti {
@@ -1176,7 +1500,18 @@ button:focus-visible,
 .results-crown {
   font-size: 3.2rem;
   line-height: 1;
+  filter: drop-shadow(0 0 1rem currentColor);
   animation: crown-in 0.6s cubic-bezier(0.2, 0.9, 0.3, 1.5);
+}
+
+.results h2 {
+  font-size: 1.4rem;
+  text-shadow: 0 0 1.2rem rgba(47, 230, 255, 0.6);
+}
+
+.results-mode {
+  color: var(--muted);
+  font-size: 0.85rem;
 }
 
 .ranking {
@@ -1187,18 +1522,19 @@ button:focus-visible,
 }
 
 .ranking li {
+  --cut: 0.5rem;
   display: flex;
   align-items: center;
   gap: 0.7rem;
-  padding: 0.45rem 0.7rem;
-  border-radius: 0.8rem;
-  background: var(--panel);
+  padding: 0.45rem 0.8rem;
   text-align: left;
   animation: seat-in 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.2) backwards;
 }
 
 .ranking li:nth-child(1) {
-  background: color-mix(in srgb, var(--c) 22%, transparent);
+  --edge: color-mix(in srgb, var(--c) 85%, #fff);
+  --fill: color-mix(in srgb, var(--c) 24%, #060a17);
+  filter: drop-shadow(0 0 0.6rem color-mix(in srgb, var(--c) 50%, transparent));
 }
 .ranking li:nth-child(2) {
   animation-delay: 0.07s;
@@ -1217,9 +1553,12 @@ button:focus-visible,
 }
 
 .rank {
-  width: 2.2rem;
+  width: 2.4rem;
   color: var(--muted);
+  font-family: var(--display);
+  font-size: 0.8rem;
   font-weight: 700;
+  letter-spacing: 0.06em;
 }
 
 .rank-avatar {
@@ -1227,7 +1566,9 @@ button:focus-visible,
   height: 2rem;
   flex: none;
   border-radius: 50%;
-  box-shadow: 0 0 0 0.13rem var(--c);
+  box-shadow:
+    0 0 0 0.12rem var(--c),
+    0 0 0.6rem color-mix(in srgb, var(--c) 55%, transparent);
 }
 
 .rank-name {
@@ -1307,6 +1648,10 @@ button:focus-visible,
     text-align: left;
   }
 
+  .turn-who {
+    font-size: 0.85rem;
+  }
+
   .dice {
     --size: clamp(3rem, 13vw, 4.4rem);
     width: calc(var(--size) * 1.6);
@@ -1315,10 +1660,13 @@ button:focus-visible,
 
   .dock-tools {
     justify-self: end;
+    flex-wrap: wrap;
+    justify-content: flex-end;
   }
 
   .resume,
-  .spectating {
+  .spectating,
+  .mode-chip {
     grid-column: 1 / -1;
     grid-row: 2;
     justify-self: center;
@@ -1352,6 +1700,23 @@ button:focus-visible,
 @keyframes breathe {
   50% {
     opacity: 0.45;
+  }
+}
+
+@keyframes sheen {
+  0%,
+  55% {
+    background-position: 130% 0;
+  }
+  100% {
+    background-position: -40% 0;
+  }
+}
+
+@keyframes pad-pulse {
+  50% {
+    transform: scale(1.12);
+    opacity: 0.6;
   }
 }
 
@@ -1405,16 +1770,16 @@ button:focus-visible,
 
 @keyframes dice-idle {
   50% {
-    transform: translateY(-6%) rotate(-4deg);
+    transform: translateY(-14%) rotate(-4deg);
   }
 }
 
 @keyframes dice-shake {
   25% {
-    transform: translate(-4%, 2%) rotate(-6deg);
+    transform: translate(-4%, -6%) rotate(-6deg);
   }
   75% {
-    transform: translate(4%, -2%) rotate(6deg);
+    transform: translate(4%, -10%) rotate(6deg);
   }
 }
 
@@ -1483,7 +1848,9 @@ button:focus-visible,
 
 @media (prefers-reduced-motion: reduce) {
   .waiting,
+  .primary::after,
   .dice::before,
+  .dice::after,
   .dice-scene,
   .yard-ring,
   .token-body,
@@ -1554,44 +1921,4 @@ button:focus-visible,
 .board3d-pick:focus-visible {
   outline: 3px solid #fff;
   outline-offset: 2px;
-}
-
-/* With the scene behind them, the panels turn to dark glass and the dice
-   to a neon cube that matches the one on the board. */
-.is-3d .player {
-  background: rgba(9, 13, 23, 0.6);
-  border-color: rgba(255, 255, 255, 0.07);
-}
-
-.is-3d .player.is-turn {
-  background: color-mix(in srgb, var(--c) 20%, rgba(9, 13, 23, 0.7));
-  border-color: color-mix(in srgb, var(--c) 70%, transparent);
-  box-shadow: 0 0 1.4rem color-mix(in srgb, var(--c) 35%, transparent);
-}
-
-.is-3d .turn-who {
-  text-shadow: 0 0 1.2rem color-mix(in srgb, var(--turn) 70%, transparent);
-}
-
-.is-3d .dice-side {
-  background: #070b15;
-}
-
-.is-3d .dice-face {
-  background: linear-gradient(150deg, #1d2745, #0a0f1e);
-  box-shadow:
-    inset 0 0 0 0.08em color-mix(in srgb, var(--glow) 65%, transparent),
-    inset 0 0 0.7em color-mix(in srgb, var(--glow) 28%, transparent);
-  transition: box-shadow 0.3s;
-}
-
-.is-3d .dice-face .pip {
-  background: color-mix(in srgb, var(--glow) 55%, #fff);
-  box-shadow:
-    0 0 0.3em var(--glow),
-    0 0 0.8em var(--glow);
-}
-
-.is-3d .dice.is-ready .dice-cube {
-  filter: drop-shadow(0 0 0.9rem color-mix(in srgb, var(--glow) 70%, transparent));
 }

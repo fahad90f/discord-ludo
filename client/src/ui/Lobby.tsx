@@ -1,7 +1,7 @@
 import { type CSSProperties, useMemo, useState } from 'react';
 import { MAX_PLAYERS, MIN_PLAYERS, YARD, armsFor, seatsFor } from '../../../shared/board';
 import { COLOR_IDS, type Member } from '../../../shared/protocol';
-import type { Rules } from '../../../shared/rules';
+import type { Mode, Rules } from '../../../shared/rules';
 import type { BoardToken } from '../board/Board';
 import { BoardView } from '../board/BoardView';
 import { PALETTE } from '../lib/colors';
@@ -12,10 +12,18 @@ import { Avatar } from './Avatar';
 import { CheckIcon, CloseIcon, CrownIcon, EyeIcon, HelpIcon, PlusIcon } from './Icons';
 import { RulesSheet } from './RulesSheet';
 
-const RULE_OPTIONS: { key: keyof Rules; title: string; detail: string }[] = [
+type Switch = Exclude<keyof Rules, 'mode'>;
+
+const RULE_OPTIONS: { key: Switch; title: string; detail: string }[] = [
   { key: 'safeSquares', title: 'Safe squares', detail: 'No captures on start and star squares' },
-  { key: 'blockades', title: 'Blocks', detail: 'Two tokens of a colour cannot be captured or passed' },
-  { key: 'bonusRolls', title: 'Bonus rolls', detail: 'Roll again after a capture or reaching home' },
+  { key: 'blockades', title: 'Blocks', detail: 'Two of a colour cannot be captured' },
+  { key: 'sixesUndo', title: 'Three sixes undo', detail: 'A third six takes back the two before it' },
+  { key: 'bonusRolls', title: 'Bonus rolls', detail: 'Roll again after a capture or a token home' },
+];
+
+const MODES: { id: Mode; title: string; detail: string }[] = [
+  { id: 'classic', title: 'Classic', detail: 'Bring all four tokens home' },
+  { id: 'arrow', title: 'Arrow', detail: 'First token home wins' },
 ];
 
 export function Lobby() {
@@ -61,7 +69,7 @@ export function Lobby() {
           <div>
             <h1>Ludo</h1>
             <p>
-              {seated.length} of {MAX_PLAYERS} players · {arms === 4 ? 'classic board' : 'six-player board'}
+              {seated.length}/{MAX_PLAYERS} players · {arms === 4 ? 'four-arm board' : 'six-arm board'}
             </p>
           </div>
           <button type="button" className="icon-button" onClick={() => setShowRules(true)} aria-label="How to play">
@@ -152,7 +160,30 @@ export function Lobby() {
         )}
 
         <div className="rules-card">
-          <h2>Rules{!isHost && host ? <small> · set by {host.name}</small> : null}</h2>
+          <h2 className="label">
+            Mode{!isHost && host ? <small>set by {host.name}</small> : null}
+          </h2>
+          <div className="modes" role="radiogroup" aria-label="Game mode">
+            {MODES.map((mode) => {
+              const on = room.rules.mode === mode.id;
+              return (
+                <button
+                  key={mode.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  className={`mode${on ? ' is-on' : ''}`}
+                  disabled={!isHost}
+                  onClick={() => send({ type: 'rules', rules: { ...room.rules, mode: mode.id } })}
+                >
+                  <b>{mode.title}</b>
+                  <span>{mode.detail}</span>
+                </button>
+              );
+            })}
+          </div>
+          <h2 className="label">Rules</h2>
+          <div className="rules">
           {RULE_OPTIONS.map((option) => {
             const on = room.rules[option.key];
             return (
@@ -171,6 +202,7 @@ export function Lobby() {
               </label>
             );
           })}
+          </div>
         </div>
 
         </div>
@@ -247,9 +279,9 @@ export function Logo() {
   const colors = [PALETTE.red.main, PALETTE.green.main, PALETTE.blue.main, PALETTE.yellow.main];
   return (
     <svg className="logo" viewBox="0 0 40 40" aria-hidden="true">
-      <rect width="40" height="40" rx="11" fill="#fff" />
+      <path d="M9 1.5h29.5v29.5l-7.500 7.500H1.500V9z" fill="#070c1c" stroke="#2fe6ff" strokeWidth="1.2" strokeLinejoin="round" />
       {colors.map((fill, i) => (
-        <rect key={fill} x={i % 2 === 0 ? 7 : 21.5} y={i < 2 ? 7 : 21.5} width="11.5" height="11.5" rx="3.6" fill={fill} />
+        <rect key={fill} x={i % 2 === 0 ? 8.5 : 21} y={i < 2 ? 8.5 : 21} width="10.5" height="10.5" rx="2" fill={fill} />
       ))}
     </svg>
   );

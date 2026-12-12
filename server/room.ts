@@ -23,6 +23,7 @@ import {
   applyRoll,
   createGame,
   distinctMoves,
+  readRules,
 } from '../shared/rules.js';
 import { animationTime } from '../shared/timing.js';
 
@@ -241,15 +242,9 @@ export function handle(room: RoomState, memberId: string, message: ClientMessage
     }
     case 'rules': {
       if (!isHost || !inLobby) return [];
-      const r = message.rules;
-      if (
-        typeof r?.safeSquares !== 'boolean' ||
-        typeof r.blockades !== 'boolean' ||
-        typeof r.bonusRolls !== 'boolean'
-      ) {
-        return [];
-      }
-      room.rules = { safeSquares: r.safeSquares, blockades: r.blockades, bonusRolls: r.bonusRolls };
+      const rules = readRules(message.rules);
+      if (!rules) return [];
+      room.rules = rules;
       return [];
     }
     case 'addBot': {
@@ -307,7 +302,7 @@ function start(room: RoomState, now: number): GameEvent[] {
   room.game = createGame(
     players.map((m, i) => ({ id: m.id, seat: seats[i], color: m.color })),
     armsFor(players.length),
-    room.rules,
+    readRules(room.rules) ?? DEFAULT_RULES,
     randomInt(players.length),
   );
   return advance(room, [{ t: 'turn', p: room.game.turn }], now);
@@ -438,7 +433,8 @@ export function snapshot(room: RoomState, now: number): RoomSnapshot {
       seated: m.seated,
       auto: m.auto,
     })),
-    rules: room.rules,
+    // A room saved by an older version lacks the newer settings.
+    rules: readRules(room.rules) ?? DEFAULT_RULES,
     game: room.game,
     gameNo: room.gameNo,
     turnTimeLeft: room.due?.timeout ? Math.max(0, room.due.at - now) : null,

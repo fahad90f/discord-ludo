@@ -28,6 +28,7 @@ export function Results({ game, members, isHost, meId }: ResultsProps) {
         <h2>
           {winnerName} {winner.id === meId ? 'win' : 'wins'}!
         </h2>
+        {game.rules.mode === 'arrow' && <p className="results-mode">Arrow mode: first token home</p>}
         <ol className="ranking">
           {ranked.map((player) => {
             const member = members.get(player.id);

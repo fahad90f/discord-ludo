@@ -3,6 +3,7 @@ import { Hub, type Session, type Socket } from '../server/hub';
 import { HEARTBEAT_MS, STALE_MS } from '../server/room';
 import { MemoryStore } from '../server/store';
 import type { ClientMessage, RoomSnapshot, ServerMessage } from '../shared/protocol';
+import { DEFAULT_RULES } from '../shared/rules';
 
 /** Just enough of a socket for the hub: it records what it is sent. */
 class FakeSocket implements Socket {
@@ -118,7 +119,7 @@ describe('lobby', () => {
     const ann = await join('ann');
     const bob = await join('bob');
     await act(bob, { type: 'addBot' });
-    await act(bob, { type: 'rules', rules: { safeSquares: false, blockades: false, bonusRolls: false } });
+    await act(bob, { type: 'rules', rules: { ...DEFAULT_RULES, safeSquares: false, blockades: false, bonusRolls: false } });
     await act(bob, { type: 'start' });
     expect(ann.room.members).toHaveLength(2);
     expect(ann.room.rules.safeSquares).toBe(true);

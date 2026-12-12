@@ -400,9 +400,26 @@ async function play(event: GameEvent): Promise<void> {
     }
 
     case 'sixes': {
-      toast(`Three sixes — ${nameOf(event.p) === 'You' ? 'you lose' : `${nameOf(event.p)} loses`} the turn`, colorOf(event.p), TIMING.notice + 600);
+      // Older servers do not send the list.
+      const undone = event.undone ?? [];
+      const loses = nameOf(event.p) === 'You' ? 'you lose' : `${nameOf(event.p)} loses`;
+      const taken = undone.length > 0 ? ' and both sixes are taken back' : '';
+      toast(`Three sixes — ${loses} the turn${taken}`, colorOf(event.p), TIMING.notice + (undone.length > 0 ? TIMING.undo : 0) + 600);
       sfx.lose();
-      await sleep(TIMING.notice);
+      if (undone.length === 0) {
+        await sleep(TIMING.notice);
+        return;
+      }
+      await sleep(TIMING.notice * 0.4);
+      // Everything the two sixes moved, captured tokens included, goes back.
+      const ids = undone.map((entry) => tokenId(entry.p, entry.token));
+      ids.forEach(raise);
+      await nextFrame();
+      setState({ flying: ids });
+      for (const entry of undone) setToken(entry.p, entry.token, entry.to, TIMING.undo * speed);
+      await sleep(TIMING.undo);
+      setState({ flying: [] });
+      await sleep(TIMING.notice * 0.6);
       return;
     }
 

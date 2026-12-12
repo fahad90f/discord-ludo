@@ -35,6 +35,8 @@ import {
   RingGeometry,
   Scene,
   ShaderMaterial,
+  Sprite,
+  SpriteMaterial,
   TorusGeometry,
   Vector2,
   Vector3,
@@ -55,6 +57,7 @@ import { paletteOf } from '../lib/colors';
 import type { Effect } from '../lib/store';
 import { type BoardMesh, CORE_HEIGHT, TILE_TOP, YARD_TOP, buildBoardMesh } from './boardMesh';
 import { Fx } from './fx';
+import { Scenery } from './scenery';
 import { FLAT } from './shapes';
 import * as paint from './textures';
 
@@ -206,9 +209,11 @@ export class Stage {
     circuit: paint.circuit(),
     beam: paint.beamFade(),
     faces: [1, 2, 3, 4, 5, 6].map((value) => paint.dieFace(value)),
+    digits: [1, 2, 3, 4, 5, 6].map((value) => paint.digit(value)),
   };
   private readonly owned: { dispose(): void }[] = [];
   private readonly fx: Fx;
+  private readonly scenery: Scenery;
 
   private geo: BoardGeometry | null = null;
   private board: BoardMesh | null = null;
@@ -233,6 +238,14 @@ export class Stage {
   private readonly die = new Group();
   private readonly dieMaterials: MeshStandardMaterial[];
   private readonly dieGlow: MeshBasicMaterial;
+  /** A ring of light that circles the die once it has landed. */
+  private readonly dieRing: Mesh;
+  private readonly dieRingMaterial: MeshBasicMaterial;
+  /** The number rolled, floating above the die. */
+  private readonly dieDigit: Sprite;
+  private readonly dieDigitMaterial: SpriteMaterial;
+  /** 1 normally; falls to 0 while the die hangs over the centre. */
+  private coreSize = 1;
   private dieStart = -100;
   private dieShown = false;
   private dieLanded = true;
@@ -403,9 +416,9 @@ export class Stage {
     this.dieMaterials = SIDE_VALUES.map(
       (value) =>
         new MeshStandardMaterial({
-          color: '#1b2440',
-          metalness: 0.7,
-          roughness: 0.2,
+          color: '#0b1122',
+          metalness: 0.9,
+          roughness: 0.14,
           emissive: '#ffffff',
           emissiveMap: this.textures.faces[value - 1],
           emissiveIntensity: 3,
@@ -426,6 +439,22 @@ export class Stage {
     this.die.visible = false;
     this.scene.add(this.die);
     this.owned.push(dieGeometry, dieGlowGeometry, this.dieGlow, ...this.dieMaterials);
+
+    const dieRingGeometry = new TorusGeometry(1.85, 0.022, 6, 96);
+    this.dieRingMaterial = new MeshBasicMaterial({ transparent: true, blending: AdditiveBlending, depthWrite: false });
+    this.dieRing = new Mesh(dieRingGeometry, this.dieRingMaterial);
+    this.dieRing.visible = false;
+    this.dieDigitMaterial = new SpriteMaterial({
+      map: this.textures.digits[0],
+      transparent: true,
+      depthWrite: false,
+      depthTest: false,
+    });
+    this.dieDigit = new Sprite(this.dieDigitMaterial);
+    this.dieDigit.visible = false;
+    this.dieDigit.renderOrder = 5;
+    this.scene.add(this.dieRing, this.dieDigit);
+    this.owned.push(dieRingGeometry, this.dieRingMaterial, this.dieDigitMaterial);
 
     // ----- the centre crystal and the turn marker -----------------------------
     const coreGeometry = new OctahedronGeometry(0.34);
@@ -475,7 +504,8 @@ export class Stage {
     this.owned.push(coreGeometry, this.coreMaterial, dashes, bandTexture, this.markerBand, this.markerCurtain, bandGeometry, curtainGeometry);
 
     this.fx = new Fx(this.textures.beam);
-    this.scene.add(this.fx.group);
+    this.scenery = new Scenery(this.textures);
+    this.scene.add(this.scenery.group, this.fx.group);
 
     canvas.addEventListener('webglcontextlost', this.onContextLost);
     window.addEventListener('pointermove', this.onPointer, { passive: true });
@@ -501,6 +531,7 @@ export class Stage {
       }
       this.board = buildBoardMesh(this.geo, props.seatColors, props.stars, this.textures);
       this.scene.add(this.board.group);
+      this.scenery.setBoard(this.geo, props.seatColors);
       this.boardKey = boardKey;
       this.layoutKey = layoutKey;
     }
@@ -633,6 +664,7 @@ export class Stage {
     }
     this.board?.dispose();
     this.fx.dispose();
+    this.scenery.dispose();
     for (const thing of this.owned) thing.dispose();
     for (const texture of [...Object.values(this.textures)].flat()) texture.dispose();
     this.composer?.dispose();
@@ -811,6 +843,10 @@ export class Stage {
             break;
           }
         }
+        // A token on the move leaves a trail of sparks.
+        if (k < 1 && !reducedMotion && (anim.kind === 'hop' || anim.kind === 'leap' || anim.kind === 'home')) {
+          this.fx.burst(this.scratch.set(x, y + lift + 0.4, z), view.color, { count: 1, speed: 0.5, life: 0.42, size: 0.11, gravity: false });
+        }
         if (k >= 1) {
           if (anim.kind === 'hop' || anim.kind === 'leap') {
             const big = anim.kind === 'leap';
@@ -877,6 +913,7 @@ export class Stage {
     // Thrown in from the side of whoever is rolling.
     const yard = activeSeat !== null ? this.geo?.yards[activeSeat] : undefined;
     this.dieFrom.set((yard?.center.x ?? 0) * 0.55, 0, (yard?.center.y ?? 0) * 0.55);
+    this.dieDigitMaterial.map = this.textures.digits[value - 1];
     this.dieStart = this.time;
     this.dieLeave = 2.1;
     this.dieShown = true;
@@ -906,6 +943,10 @@ export class Stage {
       this.die.position.set(this.dieFrom.x * (1 - e), rest + drop + bob, this.dieFrom.z * (1 - e));
       size = easeOut(clamp01(since / 0.16));
       if (since > stay) size *= 1 - easeInOut(clamp01((since - stay) / 0.3));
+      // A trail of sparks while it is still in the air.
+      if (k < 1 && !reducedMotion) {
+        this.fx.burst(this.die.position, this.turnColor, { count: 2, speed: 1.2, life: 0.4, size: 0.13, gravity: false });
+      }
       if (k >= 1 && !this.dieLanded) {
         this.dieLanded = true;
         const at = this.scratch.set(0, CORE_HEIGHT + 0.25, 0);
@@ -922,8 +963,23 @@ export class Stage {
     const glow = this.die.getObjectByName('glow');
     if (glow) glow.quaternion.copy(this.die.quaternion).invert().multiply(this.camera.quaternion);
 
+    // Once it has landed: a ring of light around it, and the number above it.
+    const settled = this.dieLanded ? size * easeOut(clamp01((since - tumble) / 0.25)) : 0;
+    this.dieRing.visible = this.dieDigit.visible = settled > 0.001;
+    if (settled > 0.001) {
+      this.dieRing.position.copy(this.die.position);
+      this.dieRing.scale.setScalar(settled);
+      this.dieRing.rotation.set(1.2 + Math.sin(this.time * 0.9) * 0.35, this.time * 1.4, 0);
+      this.dieRingMaterial.color.copy(color).multiplyScalar(2.4);
+      this.dieDigit.position.set(this.die.position.x, this.die.position.y + 3.1, this.die.position.z);
+      this.dieDigit.scale.setScalar(2.5 * settled);
+      this.dieDigitMaterial.color.copy(color).lerp(WHITE, 0.45).multiplyScalar(1.7);
+      this.dieDigitMaterial.opacity = settled;
+    }
+
     // The crystal makes way for the die.
     const coreSize = 1 - size;
+    this.coreSize = coreSize;
     this.core.scale.setScalar(Math.max(coreSize, 0.001));
     this.core.rotation.y = this.time * 0.9;
     this.core.rotation.x = Math.sin(this.time * 0.7) * 0.3;
@@ -969,7 +1025,9 @@ export class Stage {
     this.camera.setViewOffset(fullW, fullH, Math.abs(offX) - offX, Math.abs(offY) - offY, width, height);
     this.camera.updateProjectionMatrix();
     this.virtualHeight = fullH;
-    this.fx.setScale((fullH * this.renderer.getPixelRatio()) / (2 * Math.tan((FOV * DEG) / 2)));
+    const pixels = (fullH * this.renderer.getPixelRatio()) / (2 * Math.tan((FOV * DEG) / 2));
+    this.fx.setScale(pixels);
+    this.scenery.setScale(pixels);
 
     // Look down more steeply the taller the space is, so the board fills it.
     const shape = Math.min(Math.sin(64 * DEG), Math.max(Math.sin(47 * DEG), (rect.height / rect.width) * 0.88));
@@ -1099,6 +1157,7 @@ export class Stage {
 
     this.updateTokens();
     this.updateDie();
+    this.scenery.update(this.time, this.turnColor, this.flash, this.coreSize);
     this.fx.update(dt);
     this.updateCamera(dt);
     this.reportTargets();
