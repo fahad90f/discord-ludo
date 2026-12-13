@@ -42,6 +42,7 @@ import {
   readRules,
 } from '../shared/rules.js';
 import { animationTime } from '../shared/timing.js';
+import { rollFor } from './luck.js';
 
 /** Time a player has for each roll or move before it is played for them. */
 export const TURN_MS = 20_000;
@@ -391,7 +392,7 @@ function start(room: RoomState, now: number): RoomEvent[] {
 function roll(room: RoomState, now: number): GameEvent[] {
   const game = room.game;
   if (!game) return [];
-  const events = applyRoll(game, randomInt(1, 7));
+  const events = applyRoll(game, rollFor(game));
   // With only one possible move there is nothing to choose: play it.
   if (game.phase === 'move' && distinctMoves(game).length === 1) {
     events.push(...applyMove(game, game.movable[0]));

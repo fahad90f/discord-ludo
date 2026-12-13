@@ -35,7 +35,8 @@ function prey(state: GameState, p: number, index: number): number {
   return count;
 }
 
-export function chooseMove(state: GameState): number {
+/** The move a bot would make, and how much it likes it. */
+export function bestMove(state: GameState): { token: number; score: number } {
   const p = state.turn;
   const player = state.players[p];
   const die = state.die ?? 0;
@@ -90,5 +91,9 @@ export function chooseMove(state: GameState): number {
       best = token;
     }
   }
-  return best;
+  return { token: best, score: bestScore };
+}
+
+export function chooseMove(state: GameState): number {
+  return bestMove(state).token;
 }
