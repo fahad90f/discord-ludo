@@ -1,14 +1,15 @@
 # Discord Ludo
 
-Ludo for 2 to 6 players, built as a [Discord Activity](https://docs.discord.com/developers/activities/building-an-activity): open it in a voice channel and everyone in the channel shares one board.
+Two games in one [Discord Activity](https://docs.discord.com/developers/activities/building-an-activity): **Ludo** for 2 to 6 players and the card game **Bhabhi** (Thulla, Get Away) for 2 to 10. Open it in a voice channel and everyone in the channel shares one table. The host picks the game in the lobby.
 
-- **2–4 players** play on the classic cross-shaped board, **5–6 players** on a six-arm board. The board is chosen from the number of players when the game starts.
-- The server owns the game: it rolls the dice, checks every move and runs the turn timer, so nobody can cheat from the browser.
+- **Ludo:** 2–4 players play on the classic cross-shaped board, 5–6 players on a six-arm board. The board is chosen from the number of players when the game starts.
+- **Bhabhi:** one 52-card pack dealt out between 2 to 10 players. Each player sees only their own hand.
+- The server owns the game: it rolls the dice, shuffles and deals, checks every move and runs the turn timer, so nobody can cheat from the browser. A player's cards are never sent to anyone else.
 - Bots can fill empty seats, and take over for a player who disconnects or stops responding.
 - It deploys to [Vercel](https://vercel.com) as it is: the client is static files, the server is three Vercel Functions, and games are kept in Redis.
 - It also runs in a normal browser tab without Discord, which is how you develop and test it.
 
-## Rules
+## Ludo rules
 
 The classic game:
 
@@ -29,9 +30,26 @@ The host can also pick **Arrow mode**, a quick game: the first player to bring a
 
 Each roll or move has a 20 second timer. When it runs out the move is made for you, and after two timeouts in a row you are put on auto-play until you tap to take over again.
 
+## Bhabhi rules
+
+Also known as Thulla or Get Away. Everyone tries to get rid of their cards; the last player left holding any is the **Bhabhi**.
+
+1. The whole pack is dealt out, one card at a time. With most table sizes some players get one card more than others.
+2. Whoever holds the **ace of spades** leads it. In this first round everyone plays one card, a spade if they have one, and all the cards are thrown away. The same player then leads again.
+3. From then on the leader plays any card and the others follow in turn, clockwise. You **must follow suit** if you can. Ace is high, two is low.
+4. If everyone follows suit, the cards are thrown away and whoever played the highest card leads the next round.
+5. A player with no card of the suit led throws any other card instead: a **thulla**. The round stops at once (players further round the table do not play) and whoever has played the highest card of the suit led picks up every card on the table, then leads.
+6. A player who runs out of cards has **got away** and is safe.
+7. **No escape on top:** if your last card is the highest of a round that everyone followed, you are due to lead and so cannot get away yet: you take one card at random from the thrown-away pile and lead it. The host can switch this off in the lobby; then you are safe and the next player leads.
+8. The last player holding cards is the Bhabhi. If the last few players all run out in the same round, it is the one who played the highest card.
+
+The turn timer is the same 20 seconds. A card that is the only one you are allowed to play is played for you. Bots choose their cards from what a player at the table could know: their own hand, the cards on the table and what has been thrown away.
+
+Not in this version: taking another player's whole hand, which some households allow.
+
 ## Kill sounds
 
-Every capture plays a spoken line, the same one for everyone at the table, and shows its words on screen: meme lines and taunts in Urdu, Hindi and Punjabi such as "Maaro! Mujhe maaro!", "Beta, tumse na ho payega!" and "Hun aaya swaad?". They are read by a synthetic voice (made with [`tools/make-kill-voices.py`](tools/make-kill-voices.py)), so nothing is cut from anybody's video.
+In Ludo every capture, and in Bhabhi every thulla, plays a spoken line, the same one for everyone at the table, and shows its words on screen: meme lines and taunts in Urdu, Hindi and Punjabi such as "Maaro! Mujhe maaro!", "Beta, tumse na ho payega!" and "Hun aaya swaad?". They are read by a synthetic voice (made with [`tools/make-kill-voices.py`](tools/make-kill-voices.py)), so nothing is cut from anybody's video.
 
 The lines are the audio files in [`client/src/assets/kill-sounds/`](client/src/assets/kill-sounds/). Delete the ones you do not like and add your own clips there, then deploy: whatever is in the folder is what plays. Any of mp3, ogg, opus, wav, m4a, aac, webm or flac works; keep each clip short (anything past 7 seconds is faded out) and small, since players download all of them when a game starts. Only add audio you have the right to use.
 
@@ -120,6 +138,8 @@ shared/   Rules engine and board layout, used by both sides
   board.ts     how many squares, where the safe squares are, who sits where
   rules.ts     rolling, legal moves, captures, blocks, winning
   bot.ts       move choice for bots and timed-out players
+  bhabhi.ts    the card game: dealing, following suit, thullas, getting away,
+               what each player may see, and its bot
   protocol.ts  WebSocket messages
   timing.ts    animation lengths, so the server can wait for the client
 server/   The game server
@@ -137,6 +157,7 @@ api/      The same server as Vercel Functions
   health.ts    shows how the deployment is configured
 client/   React + Vite
   src/board/   the board is one SVG, generated for any number of arms
+  src/cards/   the card table: seats, the cards in play, your hand, results
   src/lib/     state, the animation queue, networking, sound
   src/ui/      lobby, game screen, dice, results
 tests/    rules, rooms across several server instances, and the stores

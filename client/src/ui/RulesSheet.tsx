@@ -1,5 +1,55 @@
+import type { BhabhiRules } from '../../../shared/bhabhi';
 import type { Rules } from '../../../shared/rules';
 import { CloseIcon } from './Icons';
+
+/** How Bhabhi is played, with the rules of this table. */
+export function BhabhiRulesSheet({ rules, onClose }: { rules: BhabhiRules; onClose: () => void }) {
+  return (
+    <div className="overlay" onClick={onClose}>
+      <div className="sheet" role="dialog" aria-modal="true" aria-label="Rules" onClick={(e) => e.stopPropagation()}>
+        <header className="sheet-head">
+          <h2>How to play Bhabhi</h2>
+          <button type="button" className="icon-button" onClick={onClose} aria-label="Close">
+            <CloseIcon />
+          </button>
+        </header>
+        <ol className="rule-list">
+          <li>
+            The whole pack is dealt out. Get rid of all your cards: the last player still holding any is the{' '}
+            <b>Bhabhi</b>.
+          </li>
+          <li>
+            Whoever holds the <b>ace of spades</b> leads it. In this first round everyone plays one card and all of
+            them are thrown away.
+          </li>
+          <li>
+            After that the leader plays any card and the others follow in turn, clockwise. You <b>must follow suit</b>{' '}
+            if you can. Ace is high, two is low.
+          </li>
+          <li>
+            If everyone follows, the cards are thrown away and whoever played the <b>highest card</b> leads next.
+          </li>
+          <li>
+            No card of that suit? Throw any other card: a <b>thulla</b>. The round stops at once and whoever has
+            played the highest card of the suit led <b>picks up every card</b> on the table, then leads.
+          </li>
+          <li>
+            Run out of cards and you have <b>got away</b>: you are safe.
+          </li>
+          {rules.powerDraws ? (
+            <li>
+              You cannot get away on the highest card. If your last card wins a round, you take one card from the
+              thrown-away pile and lead it.
+            </li>
+          ) : (
+            <li>If your last card wins a round you are safe too, and the next player leads.</li>
+          )}
+          <li>A card you are forced to play, because it is the only one allowed, is played for you.</li>
+        </ol>
+      </div>
+    </div>
+  );
+}
 
 /** The rules of the game in progress, in plain words. */
 export function RulesSheet({ rules, onClose }: { rules: Rules; onClose: () => void }) {

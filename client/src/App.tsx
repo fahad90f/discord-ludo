@@ -1,3 +1,4 @@
+import { CardTable } from './cards/CardTable';
 import { retry } from './lib/net';
 import { useApp } from './lib/store';
 import { Game } from './ui/Game';
@@ -8,6 +9,7 @@ export function App() {
   const error = useApp((s) => s.error);
   const hasRoom = useApp((s) => s.room !== null);
   const inGame = useApp((s) => s.game !== null);
+  const atCards = useApp((s) => s.table !== null);
 
   if (status === 'error') {
     return (
@@ -33,7 +35,7 @@ export function App() {
 
   return (
     <>
-      {inGame ? <Game /> : <Lobby />}
+      {atCards ? <CardTable /> : inGame ? <Game /> : <Lobby />}
       {status === 'offline' && <div className="banner">Connection lost. Reconnecting…</div>}
     </>
   );

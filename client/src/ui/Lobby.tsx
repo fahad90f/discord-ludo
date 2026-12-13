@@ -1,16 +1,28 @@
 import { type CSSProperties, useMemo, useState } from 'react';
+import { type BhabhiRules, DECK_SIZE } from '../../../shared/bhabhi';
 import { MAX_PLAYERS, MIN_PLAYERS, YARD, armsFor, seatsFor } from '../../../shared/board';
-import { COLOR_IDS, type Member } from '../../../shared/protocol';
+import { COLOR_IDS, type GameKind, type Member, type RoomSnapshot } from '../../../shared/protocol';
 import type { Mode, Rules } from '../../../shared/rules';
 import type { BoardToken } from '../board/Board';
 import { BoardView } from '../board/BoardView';
+import { PlayingCard } from '../cards/PlayingCard';
+import '../cards/cards.css';
 import { PALETTE } from '../lib/colors';
 import { send } from '../lib/net';
 import { useApp } from '../lib/store';
 import { useTall } from '../lib/useTall';
 import { Avatar } from './Avatar';
 import { CheckIcon, CloseIcon, CrownIcon, EyeIcon, HelpIcon, PlusIcon } from './Icons';
-import { RulesSheet } from './RulesSheet';
+import { BhabhiRulesSheet, RulesSheet } from './RulesSheet';
+
+const GAMES: { id: GameKind; title: string }[] = [
+  { id: 'ludo', title: 'Ludo' },
+  { id: 'bhabhi', title: 'Bhabhi' },
+];
+
+const BHABHI_OPTIONS: { key: keyof BhabhiRules; title: string; detail: string }[] = [
+  { key: 'powerDraws', title: 'No escape on top', detail: 'Last card wins the round? Draw one and lead it' },
+];
 
 type Switch = Exclude<keyof Rules, 'mode'>;
 
@@ -31,7 +43,6 @@ const MODES: { id: Mode; title: string; detail: string }[] = [
 export function Lobby() {
   const room = useApp((s) => s.room)!;
   const meId = useApp((s) => s.meId);
-  const tall = useTall();
   const [showRules, setShowRules] = useState(false);
 
   const me = room.members.find((m) => m.id === meId);
@@ -41,37 +52,44 @@ export function Lobby() {
   const watching = room.members.filter((m) => !m.seated);
   const takenColors = new Set(seated.map((m) => m.color));
   const canStart = seated.length >= MIN_PLAYERS;
+  const cards = room.kind === 'bhabhi';
+  const maxPlayers = room.maxPlayers ?? MAX_PLAYERS;
 
-  // A preview of the board the game will be played on.
-  const playerCount = Math.max(seated.length, MIN_PLAYERS);
-  const arms = armsFor(playerCount);
-  const seats = seatsFor(playerCount);
-  const colorKey = seated.map((m) => m.color).join(',');
-  const preview = useMemo(() => {
-    const seatColors: (string | null)[] = Array(arms).fill(null);
-    const tokens: BoardToken[] = [];
-    seated.forEach((member, i) => {
-      const seat = seats[i];
-      seatColors[seat] = member.color;
-      for (let slot = 0; slot < 4; slot++) {
-        tokens.push({ id: `${member.id}:${slot}`, seat, slot, step: YARD, color: member.color });
-      }
-    });
-    return { seatColors, tokens };
-    // The colours (in seat order) and the board size say everything.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [colorKey, arms]);
-  const mySeat = me?.seated ? seats[seated.indexOf(me)] : seats[0];
+  let about: string;
+  if (cards) {
+    const each = Math.floor(DECK_SIZE / Math.max(seated.length, MIN_PLAYERS));
+    const even = DECK_SIZE % Math.max(seated.length, MIN_PLAYERS) === 0;
+    about = `${even ? each : `${each}–${each + 1}`} cards each`;
+  } else {
+    about = armsFor(Math.max(seated.length, MIN_PLAYERS)) === 4 ? 'four-arm board' : 'six-arm board';
+  }
 
   return (
-    <div className="lobby">
+    <div className={`lobby${cards ? ' is-cards' : ''}`}>
       <section className="lobby-panel">
         <header className="lobby-head">
           <Logo />
           <div>
-            <h1>Ludo</h1>
+            {isHost ? (
+              <div className="game-tabs" role="radiogroup" aria-label="Game">
+                {GAMES.map((game) => (
+                  <button
+                    key={game.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={room.kind === game.id}
+                    className={`game-tab${room.kind === game.id ? ' is-on' : ''}`}
+                    onClick={() => room.kind !== game.id && send({ type: 'game', kind: game.id })}
+                  >
+                    {game.title}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <h1>{cards ? 'Bhabhi' : 'Ludo'}</h1>
+            )}
             <p>
-              {seated.length}/{MAX_PLAYERS} players · {arms === 4 ? 'four-arm board' : 'six-arm board'}
+              {seated.length}/{maxPlayers} players · {about}
             </p>
           </div>
           <button type="button" className="icon-button" onClick={() => setShowRules(true)} aria-label="How to play">
@@ -81,7 +99,7 @@ export function Lobby() {
 
         <div className="lobby-body">
         <ul className="seats">
-          {Array.from({ length: MAX_PLAYERS }, (_, i) => {
+          {Array.from({ length: maxPlayers }, (_, i) => {
             const member = seated[i];
             if (!member) {
               // The host can fill the next free seat with a bot.
@@ -116,7 +134,7 @@ export function Lobby() {
         <div className="lobby-note">
           {me?.seated ? (
             <span className="swatches" role="radiogroup" aria-label="Your colour">
-              <span className="swatches-label">Your colour</span>
+              <span className="swatches-label">Colour</span>
               {COLOR_IDS.map((color) => {
                 const mine = color === me.color;
                 const taken = takenColors.has(color) && !mine;
@@ -148,7 +166,7 @@ export function Lobby() {
               Just watch
             </button>
           ) : (
-            seated.length < MAX_PLAYERS && (
+            seated.length < maxPlayers && (
               <button type="button" className="link-button" onClick={() => send({ type: 'seat', seated: true })}>
                 Take a seat
               </button>
@@ -161,6 +179,37 @@ export function Lobby() {
           </p>
         )}
 
+        {cards ? (
+          <div className="rules-card">
+            <h2 className="label">
+              Rules{!isHost && host ? <small>set by {host.name}</small> : null}
+            </h2>
+            <div className="rules is-single">
+              {BHABHI_OPTIONS.map((option) => {
+                const on = room.bhabhiRules[option.key];
+                return (
+                  <label key={option.key} className={`rule${isHost ? '' : ' is-locked'}`}>
+                    <span className="rule-text">
+                      <b>{option.title}</b>
+                      <span>{option.detail}</span>
+                    </span>
+                    <input
+                      type="checkbox"
+                      className="switch"
+                      checked={on}
+                      disabled={!isHost}
+                      onChange={() => send({ type: 'bhabhiRules', rules: { ...room.bhabhiRules, [option.key]: !on } })}
+                    />
+                  </label>
+                );
+              })}
+            </div>
+            <p className="rules-brief">
+              Follow suit. No card of the suit? Throw a <b>thulla</b> and the highest card picks everything up. Last
+              one holding cards is the Bhabhi.
+            </p>
+          </div>
+        ) : (
         <div className="rules-card">
           <h2 className="label">
             Mode{!isHost && host ? <small>set by {host.name}</small> : null}
@@ -206,6 +255,7 @@ export function Lobby() {
           })}
           </div>
         </div>
+        )}
 
         </div>
 
@@ -224,18 +274,68 @@ export function Lobby() {
       </section>
 
       <section className="lobby-preview" aria-hidden="true">
-        <BoardView
-          arms={arms}
-          homeSeat={mySeat}
-          tall={tall}
-          seatColors={preview.seatColors}
-          tokens={preview.tokens}
-          stars={room.rules.safeSquares}
-          showcase
-        />
+        {cards ? <CardPreview /> : <BoardPreview room={room} seated={seated} me={me} />}
       </section>
 
-      {showRules && <RulesSheet rules={room.rules} onClose={() => setShowRules(false)} />}
+      {showRules &&
+        (cards ? (
+          <BhabhiRulesSheet rules={room.bhabhiRules} onClose={() => setShowRules(false)} />
+        ) : (
+          <RulesSheet rules={room.rules} onClose={() => setShowRules(false)} />
+        ))}
+    </div>
+  );
+}
+
+/** The board the Ludo game will be played on, with everyone's tokens in their yards. */
+function BoardPreview({ room, seated, me }: { room: RoomSnapshot; seated: Member[]; me: Member | undefined }) {
+  const tall = useTall();
+  const players = seated.slice(0, MAX_PLAYERS);
+  const playerCount = Math.max(players.length, MIN_PLAYERS);
+  const arms = armsFor(playerCount);
+  const seats = seatsFor(playerCount);
+  const colorKey = players.map((m) => m.color).join(',');
+  const preview = useMemo(() => {
+    const seatColors: (string | null)[] = Array(arms).fill(null);
+    const tokens: BoardToken[] = [];
+    players.forEach((member, i) => {
+      const seat = seats[i];
+      seatColors[seat] = member.color;
+      for (let slot = 0; slot < 4; slot++) {
+        tokens.push({ id: `${member.id}:${slot}`, seat, slot, step: YARD, color: member.color });
+      }
+    });
+    return { seatColors, tokens };
+    // The colours (in seat order) and the board size say everything.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [colorKey, arms]);
+  const mine = me ? players.indexOf(me) : -1;
+
+  return (
+    <BoardView
+      arms={arms}
+      homeSeat={mine >= 0 ? seats[mine] : seats[0]}
+      tall={tall}
+      seatColors={preview.seatColors}
+      tokens={preview.tokens}
+      stars={room.rules.safeSquares}
+      showcase
+    />
+  );
+}
+
+/** Spades from the ten up, fanned out: the ace is the card that starts the game. */
+const FAN = [8, 9, 10, 11, 12];
+
+function CardPreview() {
+  return (
+    <div className="card-preview">
+      <div className="card-fan">
+        {FAN.map((card, i) => (
+          <PlayingCard key={card} card={card} style={{ '--i': i - 2, '--lift': i === 4 ? 1 : 0 } as CSSProperties} />
+        ))}
+      </div>
+      <p className="card-preview-note">Bhabhi Thulla · 2 to 10 players · one pack</p>
     </div>
   );
 }

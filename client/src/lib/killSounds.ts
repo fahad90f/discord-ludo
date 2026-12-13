@@ -93,12 +93,19 @@ export function hushKillSound(): void {
 /**
  * Play the line for a capture and return its words, if it has any. `pick` is
  * any whole number worked out from the capture, the same for everyone watching.
+ * Lines whose words match `avoid` are passed over: the card game has no tokens
+ * to joke about.
  */
-export function playKillSound(pick: number): string | null {
+export function playKillSound(pick: number, avoid?: RegExp): string | null {
   if (LINES.length === 0) return null;
   let index = Math.abs(pick) % LINES.length;
-  // Never the same line twice running.
-  if (index === lastIndex && LINES.length > 1) index = (index + 1) % LINES.length;
+  for (let tries = 0; tries < LINES.length; tries++) {
+    const words = LINES[index].caption;
+    // Never the same line twice running.
+    const fine = (index !== lastIndex || LINES.length === 1) && !(avoid && words && avoid.test(words));
+    if (fine) break;
+    index = (index + 1) % LINES.length;
+  }
   lastIndex = index;
   const line = LINES[index];
 

@@ -109,4 +109,36 @@ export const sfx = {
     const tune = [523, 659, 784, 1047, 784, 1047];
     play(tune.map((freq, i) => ({ freq, at: i * 0.11, length: i === 5 ? 0.5 : 0.14, volume: 0.07 })));
   },
+  /** A card slapped onto the table. */
+  card(): void {
+    play([
+      { freq: 1500, to: 320, length: 0.05, volume: 0.05, type: 'triangle' },
+      { freq: 190, at: 0.02, length: 0.07, volume: 0.06, type: 'sine' },
+    ]);
+  },
+  /** The pack being dealt round the table. */
+  deal(): void {
+    play(
+      Array.from({ length: 9 }, (_, i) => ({
+        freq: 1300 - (i % 3) * 140,
+        to: 380,
+        at: i * 0.11,
+        length: 0.045,
+        volume: 0.04,
+        type: 'triangle' as const,
+      })),
+    );
+  },
+  /** A card of the wrong suit: the round stops dead. */
+  thulla(): void {
+    play([
+      { freq: 440, to: 110, length: 0.36, volume: 0.09, type: 'sawtooth' },
+      { freq: 233, at: 0.04, length: 0.3, volume: 0.06, type: 'square' },
+      { freq: 92, at: 0.1, length: 0.34, volume: 0.08, type: 'sine' },
+    ]);
+  },
+  /** Cards swept off the table. */
+  sweep(): void {
+    play([{ freq: 300, to: 900, length: 0.2, volume: 0.035, type: 'triangle' }]);
+  },
 };

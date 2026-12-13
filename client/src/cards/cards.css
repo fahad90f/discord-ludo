@@ -1,0 +1,741 @@
+/* ----- playing cards ---------------------------------------------------------- */
+
+/* Everything on a card is sized from its width, so one variable scales it.
+   Whatever holds the cards sets it. */
+:root {
+  --cw: 3.4rem;
+}
+
+.pcard {
+  position: relative;
+  display: block;
+  flex: none;
+  width: var(--cw);
+  height: calc(var(--cw) * 1.42);
+  border-radius: calc(var(--cw) * 0.11);
+  background: linear-gradient(160deg, #ffffff, #e3e9f6);
+  color: #141a2c;
+  box-shadow:
+    0 0 0 1px rgba(8, 16, 44, 0.45),
+    0 0.15rem 0.5rem rgba(0, 0, 0, 0.5);
+  font-family: var(--body);
+}
+
+.pcard.is-red {
+  color: #d9203f;
+}
+
+.suit {
+  display: block;
+  fill: currentColor;
+}
+
+.pcard-index {
+  position: absolute;
+  top: calc(var(--cw) * 0.06);
+  left: calc(var(--cw) * 0.05);
+  display: grid;
+  justify-items: center;
+  width: calc(var(--cw) * 0.34);
+  line-height: 1;
+}
+
+.pcard-index b {
+  font-size: calc(var(--cw) * 0.36);
+  font-weight: 800;
+  letter-spacing: -0.08em;
+}
+
+.pcard-index .suit {
+  width: calc(var(--cw) * 0.27);
+  height: calc(var(--cw) * 0.27);
+  margin-top: calc(var(--cw) * 0.03);
+}
+
+.pcard-pip {
+  position: absolute;
+  right: calc(var(--cw) * 0.09);
+  bottom: calc(var(--cw) * 0.1);
+  width: calc(var(--cw) * 0.52);
+  height: calc(var(--cw) * 0.52);
+}
+
+.pcard-pip .suit {
+  width: 100%;
+  height: 100%;
+}
+
+.pcard-back {
+  background:
+    radial-gradient(circle at 50% 50%, rgba(47, 230, 255, 0.95) 0 9%, transparent 10%),
+    repeating-linear-gradient(45deg, rgba(47, 230, 255, 0.2) 0 2px, transparent 2px 7px),
+    repeating-linear-gradient(-45deg, rgba(138, 92, 255, 0.26) 0 2px, transparent 2px 7px),
+    linear-gradient(160deg, #16244e, #070c1c);
+  box-shadow:
+    inset 0 0 0 calc(var(--cw) * 0.06) #0a1126,
+    inset 0 0 0 calc(var(--cw) * 0.085) rgba(47, 230, 255, 0.6),
+    0 0 0 1px rgba(47, 230, 255, 0.35),
+    0 0.15rem 0.5rem rgba(0, 0, 0, 0.5);
+}
+
+/* ----- the table -------------------------------------------------------------- */
+
+.cardgame {
+  --turn: var(--cyan);
+  position: relative;
+  height: 100%;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: clamp(0.3rem, 1.2vmin, 0.8rem);
+  padding: clamp(0.5rem, 2vmin, 1.2rem);
+}
+
+.cg-bar {
+  position: relative;
+  z-index: 7;
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  min-height: 2.6rem;
+}
+
+/* Notices start in the middle of the bar, which is empty on a wide screen. */
+.cg-bar .toasts {
+  top: 0.15rem;
+}
+
+.cg-bar .turn {
+  flex: 1;
+  justify-items: start;
+  gap: 0.1rem;
+  text-align: left;
+}
+
+.cg-chips {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.cg-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.25rem 0.55rem;
+  border: 1px solid var(--edge-dim);
+  border-radius: 0.3rem;
+  background: rgba(5, 9, 20, 0.8);
+  color: var(--muted);
+  font-family: var(--display);
+  font-size: 0.6rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.cg-suit {
+  color: #dfe8fa;
+}
+
+.cg-suit.is-red {
+  color: #ff5d78;
+}
+
+.cg-suit .suit {
+  width: 0.95rem;
+  height: 0.95rem;
+}
+
+.cg-table {
+  position: relative;
+  min-height: 0;
+}
+
+/* Everything round the table. The strip above it is where notices appear,
+   so that one of them does not cover the player sitting at the top. */
+.cg-ring {
+  position: absolute;
+  inset: 2.3rem 0 0;
+}
+
+.felt {
+  position: absolute;
+  inset: 11% 8%;
+  border: 1px solid var(--edge-lit);
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 38%, rgba(34, 66, 132, 0.6), rgba(8, 14, 32, 0.88) 72%);
+  box-shadow:
+    0 0 2.5rem rgba(47, 230, 255, 0.2),
+    inset 0 0 3.5rem rgba(47, 230, 255, 0.12);
+}
+
+.felt::after {
+  content: '';
+  position: absolute;
+  inset: 8%;
+  border: 1px dashed rgba(120, 190, 255, 0.2);
+  border-radius: 50%;
+}
+
+/* ----- seats ------------------------------------------------------------------ */
+
+.cseat {
+  position: absolute;
+  z-index: 3;
+  display: grid;
+  justify-items: center;
+  gap: 0.3rem;
+  width: 5.4rem;
+  text-align: center;
+  transform: translate(-50%, -50%);
+  transition: opacity 0.3s;
+}
+
+.cseat-avatar {
+  position: relative;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 50%;
+  background: #070c1a;
+  box-shadow:
+    0 0 0 0.13rem var(--c),
+    0 0 0.8rem color-mix(in srgb, var(--c) 55%, transparent);
+  transition:
+    transform 0.25s cubic-bezier(0.3, 0.8, 0.3, 1.3),
+    box-shadow 0.25s;
+}
+
+.cseat.is-turn .cseat-avatar {
+  transform: scale(1.16);
+  box-shadow:
+    0 0 0 0.14rem #fff,
+    0 0 0 0.3rem var(--c),
+    0 0 1.5rem var(--c);
+}
+
+.cseat.is-thrower .cseat-avatar {
+  box-shadow:
+    0 0 0 0.14rem #fff,
+    0 0 0 0.3rem var(--danger),
+    0 0 1.6rem var(--danger);
+  animation: thulla-shake 0.5s;
+}
+
+.cseat-name {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.15;
+  text-overflow: ellipsis;
+  text-shadow:
+    0 1px 2px #000,
+    0 0 0.5rem #000;
+  white-space: nowrap;
+}
+
+.cseat-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.08rem 0.42rem;
+  border: 1px solid var(--edge-dim);
+  border-radius: 0.3rem;
+  background: rgba(5, 9, 20, 0.88);
+  font-size: 0.78rem;
+  font-weight: 700;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+/* A little card beside the number. */
+.cseat-count i {
+  width: 0.5rem;
+  height: 0.72rem;
+  border-radius: 0.1rem;
+  background: linear-gradient(160deg, var(--cyan), var(--violet));
+}
+
+.cseat.is-safe {
+  opacity: 0.6;
+}
+
+.cseat.is-safe .cseat-count {
+  border-color: rgba(109, 255, 168, 0.5);
+  color: #7dffb2;
+}
+
+.cseat.is-away .cseat-avatar {
+  filter: grayscale(0.8);
+  opacity: 0.6;
+}
+
+.cseat.is-bhabhi .cseat-count {
+  border-color: var(--danger);
+  background: var(--danger);
+  color: #fff;
+  box-shadow: 0 0 0.9rem var(--danger);
+}
+
+/* ----- the cards in play ------------------------------------------------------ */
+
+.tcard {
+  --cw: clamp(2.2rem, 7.4vmin, 3.8rem);
+  position: absolute;
+  z-index: 2;
+  transform: translate(-50%, -50%) rotate(var(--tilt, 0deg));
+  animation: tcard-in 0.36s cubic-bezier(0.2, 0.8, 0.3, 1.15) backwards;
+  transition:
+    left 0.55s cubic-bezier(0.5, 0, 0.3, 1),
+    top 0.55s cubic-bezier(0.5, 0, 0.3, 1),
+    transform 0.55s,
+    opacity 0.3s ease 0.3s,
+    box-shadow 0.2s;
+}
+
+/* The card that would have to pick everything up if a thulla came now. */
+.tcard.is-top {
+  box-shadow:
+    0 0 0 0.14rem var(--gold),
+    0 0 1rem rgba(255, 209, 102, 0.75),
+    0 0.15rem 0.5rem rgba(0, 0, 0, 0.5);
+}
+
+.tcard.is-thulla {
+  box-shadow:
+    0 0 0 0.16rem var(--danger),
+    0 0 1.4rem var(--danger),
+    0 0.15rem 0.5rem rgba(0, 0, 0, 0.5);
+  animation:
+    tcard-in 0.36s cubic-bezier(0.2, 0.8, 0.3, 1.15) backwards,
+    thulla-shake 0.5s 0.4s;
+}
+
+/* Thrown away: into the pile in the middle. */
+.trick.is-clear .tcard {
+  left: 50% !important;
+  top: 50% !important;
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(0.72);
+}
+
+/* Picked up: off to the seat that has to take them. */
+.trick.is-pickup .tcard {
+  left: var(--to-x) !important;
+  top: var(--to-y) !important;
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(0.55);
+  transition:
+    left 0.75s cubic-bezier(0.5, 0, 0.3, 1) 0.15s,
+    top 0.75s cubic-bezier(0.5, 0, 0.3, 1) 0.15s,
+    transform 0.75s 0.15s,
+    opacity 0.3s ease 0.65s;
+}
+
+.waste {
+  --cw: clamp(1.8rem, 5.6vmin, 2.9rem);
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 1;
+  display: grid;
+  justify-items: center;
+  gap: 0.3rem;
+  transform: translate(-50%, -50%);
+}
+
+.waste-stack {
+  position: relative;
+  width: var(--cw);
+  height: calc(var(--cw) * 1.42);
+}
+
+.waste-stack .pcard {
+  position: absolute;
+  inset: 0;
+}
+
+.waste-stack .pcard:nth-child(2) {
+  transform: translate(0.14rem, -0.1rem) rotate(5deg);
+}
+
+.waste-stack .pcard:nth-child(3) {
+  transform: translate(-0.12rem, -0.2rem) rotate(-4deg);
+}
+
+.waste.is-empty .waste-stack {
+  border: 1px dashed var(--line);
+  border-radius: 0.3rem;
+}
+
+.waste-count {
+  color: var(--muted);
+  font-family: var(--display);
+  font-size: 0.56rem;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.thulla-flash {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 6;
+  color: #fff;
+  font-family: var(--display);
+  font-size: clamp(1.9rem, 9vmin, 4.4rem);
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  text-shadow:
+    0 0 0.3rem var(--danger),
+    0 0 1.4rem var(--danger),
+    0 0 3rem var(--magenta);
+  text-transform: uppercase;
+  transform: translate(-50%, -50%) rotate(-8deg);
+  /* Gone again by the time the cards start to move. */
+  animation: thulla-pop 1.15s ease-out forwards;
+  pointer-events: none;
+}
+
+/* ----- the hand --------------------------------------------------------------- */
+
+.cg-hand {
+  position: relative;
+  display: grid;
+  gap: 0.4rem;
+  justify-items: center;
+  padding-top: 0.5rem;
+}
+
+/* Cards stack by their place in the hand; that order stays inside the hand, so a
+   long hand never climbs over a sheet. */
+.hand {
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  transition: height 0.25s;
+}
+
+.hcard {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  border-radius: calc(var(--cw) * 0.11);
+  background: none;
+  cursor: default;
+  transition:
+    transform 0.16s cubic-bezier(0.3, 0.8, 0.3, 1.3),
+    left 0.25s,
+    top 0.25s;
+}
+
+.hcard .pcard {
+  transition:
+    filter 0.2s,
+    box-shadow 0.2s;
+}
+
+.hcard.is-legal {
+  cursor: pointer;
+  transform: translateY(-12%);
+}
+
+.hcard.is-legal .pcard {
+  box-shadow:
+    0 0 0 0.13rem var(--cyan),
+    0 0 0.9rem rgba(47, 230, 255, 0.7),
+    0 0.2rem 0.6rem rgba(0, 0, 0, 0.5);
+}
+
+/* Only where there is a pointer to hover with: on a touch screen the last
+   card tapped would otherwise stay lifted. */
+@media (hover: hover) {
+  .hcard.is-legal:hover {
+    z-index: 99 !important;
+    transform: translateY(-30%);
+  }
+}
+
+.hcard.is-legal:focus-visible,
+.hcard.is-armed {
+  z-index: 100 !important;
+  transform: translateY(-30%);
+}
+
+.hcard.is-armed .pcard {
+  box-shadow:
+    0 0 0 0.16rem #fff,
+    0 0 1.2rem var(--cyan),
+    0 0.2rem 0.6rem rgba(0, 0, 0, 0.5);
+}
+
+.hcard.is-dim .pcard {
+  filter: brightness(0.48) saturate(0.6);
+}
+
+.hand-note {
+  padding: 1.1rem 0;
+  color: var(--muted);
+  text-align: center;
+}
+
+.hand-note.is-safe {
+  color: #7dffb2;
+  font-weight: 600;
+}
+
+.cg-resume {
+  margin-bottom: 0.2rem;
+}
+
+/* ----- results ---------------------------------------------------------------- */
+
+.bhabhi-stamp {
+  padding: 0.2rem 0.9rem;
+  border: 0.16rem solid var(--danger);
+  border-radius: 0.4rem;
+  color: #ffd3db;
+  font-family: var(--display);
+  font-size: 1.5rem;
+  font-weight: 900;
+  letter-spacing: 0.22em;
+  text-shadow: 0 0 1rem var(--danger);
+  text-transform: uppercase;
+  box-shadow:
+    0 0 1.2rem rgba(255, 77, 109, 0.5),
+    inset 0 0 0.8rem rgba(255, 77, 109, 0.35);
+  transform: rotate(-6deg);
+  animation: crown-in 0.6s cubic-bezier(0.2, 0.9, 0.3, 1.5);
+}
+
+.card-results h2 {
+  margin-top: 0.5rem;
+}
+
+.leftover {
+  --cw: 1.7rem;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.25rem;
+  margin-top: 0.4rem;
+}
+
+.leftover-more {
+  align-self: center;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.card-results .ranking li:nth-child(1) {
+  filter: none;
+}
+
+.card-results .ranking li.is-bhabhi {
+  --edge: var(--danger);
+  --fill: rgba(70, 12, 28, 0.92);
+  filter: drop-shadow(0 0 0.6rem rgba(255, 77, 109, 0.45));
+}
+
+.card-results .ranking li.is-bhabhi .rank-kills {
+  color: #ffd3db;
+}
+
+.card-results .rank-kills {
+  color: #7dffb2;
+}
+
+/* Up to ten names: two columns keep the sheet on the screen. */
+.card-results .ranking.is-long {
+  grid-template-columns: 1fr 1fr;
+}
+
+.card-results .ranking.is-long li {
+  gap: 0.45rem;
+  min-width: 0;
+  padding: 0.35rem 0.55rem;
+}
+
+.card-results .ranking.is-long .rank {
+  width: 1.9rem;
+  font-size: 0.7rem;
+}
+
+.card-results .ranking.is-long .rank-avatar {
+  width: 1.6rem;
+  height: 1.6rem;
+}
+
+.card-results .ranking.is-long .rank-kills {
+  display: none;
+}
+
+.card-results .ranking.is-long li.is-bhabhi {
+  grid-column: 1 / -1;
+}
+
+.card-results .ranking.is-long li.is-bhabhi .rank-kills {
+  display: inline-flex;
+}
+
+/* ----- the lobby's picture of the game ---------------------------------------- */
+
+.card-preview {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+
+.card-fan {
+  --cw: clamp(4.5rem, 17vmin, 9.5rem);
+  position: relative;
+  width: calc(var(--cw) * 3.6);
+  height: calc(var(--cw) * 2.2);
+  filter: drop-shadow(0 0 2.5rem rgba(47, 230, 255, 0.3));
+}
+
+.card-fan .pcard {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  margin-left: calc(var(--cw) * -0.5);
+  transform-origin: 50% 190%;
+  transform: rotate(calc(var(--i) * 13deg)) translateY(calc(var(--lift, 0) * -6%));
+  animation: fan-in 0.7s cubic-bezier(0.2, 0.9, 0.3, 1.1) backwards;
+  animation-delay: calc((var(--i) + 3) * 60ms);
+}
+
+.card-preview-note {
+  position: absolute;
+  bottom: 9%;
+  left: 0;
+  right: 0;
+  color: var(--muted);
+  font-family: var(--display);
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.22em;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+/* ----- small windows ---------------------------------------------------------- */
+
+@media (max-aspect-ratio: 1/1) {
+  .cg-chips .cg-chip:not(.cg-suit) {
+    display: none;
+  }
+
+  /* No room in the bar of a narrow screen: notices go under it, and the
+     table leaves two lines for them. */
+  .cg-bar .toasts {
+    top: calc(100% + 0.3rem);
+  }
+
+  .cg-ring {
+    inset: 4.4rem 0 0;
+  }
+
+  .cseat {
+    width: 4.6rem;
+  }
+
+  .cseat-avatar {
+    width: 2.2rem;
+    height: 2.2rem;
+  }
+
+  .card-fan {
+    --cw: clamp(3rem, 13vmin, 6rem);
+  }
+
+  .card-preview-note {
+    bottom: 2%;
+  }
+}
+
+@media (min-aspect-ratio: 1/1) and (max-height: 520px) {
+  .cseat {
+    gap: 0.08rem;
+  }
+
+  .cseat-avatar {
+    width: 2rem;
+    height: 2rem;
+  }
+
+  .cseat-name {
+    font-size: 0.72rem;
+  }
+}
+
+/* ----- keyframes -------------------------------------------------------------- */
+
+@keyframes tcard-in {
+  from {
+    left: var(--from-x);
+    top: var(--from-y);
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.55) rotate(calc(var(--tilt, 0deg) - 30deg));
+  }
+}
+
+@keyframes thulla-shake {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  20% {
+    translate: -0.35rem 0;
+  }
+  40% {
+    translate: 0.35rem 0;
+  }
+  60% {
+    translate: -0.22rem 0;
+  }
+  80% {
+    translate: 0.22rem 0;
+  }
+}
+
+@keyframes thulla-pop {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) rotate(-8deg) scale(2.4);
+  }
+  22% {
+    opacity: 1;
+    transform: translate(-50%, -50%) rotate(-8deg) scale(0.94);
+  }
+  30%,
+  72% {
+    opacity: 1;
+    transform: translate(-50%, -50%) rotate(-8deg) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) rotate(-8deg) scale(1.08);
+  }
+}
+
+@keyframes fan-in {
+  from {
+    opacity: 0;
+    transform: rotate(0deg) translateY(30%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tcard,
+  .thulla-flash,
+  .card-fan .pcard,
+  .cseat.is-thrower .cseat-avatar {
+    animation: none;
+  }
+}

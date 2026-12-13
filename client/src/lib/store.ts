@@ -4,13 +4,18 @@
  * The server sends the new game state together with the list of events that
  * led to it. The state shown on screen (`game`) lags behind the latest state
  * from the server (`room.game`) while those events are played one by one.
+ *
+ * The card game has a queue of its own, in cards/queue.ts, which works the
+ * same way on `table` and `room.bhabhi`.
  */
 
 import { useSyncExternalStore } from 'react';
+import type { BhabhiView } from '../../../shared/bhabhi';
 import { LAP, YARD, homeStep, lastTrackStep } from '../../../shared/board';
 import type { RoomSnapshot, ServerMessage } from '../../../shared/protocol';
 import type { GameEvent, GameState } from '../../../shared/rules';
 import { TIMING } from '../../../shared/timing';
+import { receiveCards, resetCards, settleCards } from '../cards/queue';
 import { graphics } from './graphics';
 import { hushKillSound, playKillSound, warmKillSounds } from './killSounds';
 import { sfx } from './sound';
@@ -40,6 +45,14 @@ export interface AppState {
   game: GameState | null;
   /** Which game of this room `game` is; changes on every new game. */
   gameNo: number;
+  /** The card game as currently shown; null in the lobby and during Ludo. */
+  table: BhabhiView | null;
+  /** Which game of this room `table` is. */
+  tableNo: number;
+  /** The cards on the table are on their way to the pile, or to a player's hand. */
+  sweep: { kind: 'clear' | 'pickup'; to: number } | null;
+  /** The player whose thulla has just stopped the round. */
+  thullaBy: number | null;
   animating: boolean;
   /** Id of the token that is walking right now. */
   moving: string | null;
@@ -93,6 +106,10 @@ let state: AppState = {
   room: null,
   game: null,
   gameNo: -1,
+  table: null,
+  tableNo: -1,
+  sweep: null,
+  thullaBy: null,
   animating: false,
   moving: null,
   leaping: false,
@@ -176,7 +193,7 @@ export function markPending(): void {
 
 let nextId = 1;
 
-function toast(text: string, color: string | null = null, life = 1900): void {
+export function toast(text: string, color: string | null = null, life = 1900): void {
   const id = nextId++;
   setState({ toasts: [...state.toasts.slice(-2), { id, text, color }] });
   setTimeout(() => setState({ toasts: state.toasts.filter((t) => t.id !== id) }), life);
@@ -252,6 +269,7 @@ export function receive(message: ServerMessage): void {
   };
   if (message.type === 'welcome') {
     reset();
+    resetCards();
     setState({
       meId: message.you,
       status: 'online',
@@ -259,15 +277,30 @@ export function receive(message: ServerMessage): void {
       room: message.room,
       pending: false,
       gameNo: -1,
+      tableNo: -1,
       effects: [],
       toasts: [],
     });
     settle(batch);
+    settleCards(message.room, batch.receivedAt);
     return;
   }
   if (message.type === 'state') {
     // Lobby details update at once; the game itself waits for its animation.
     setState({ room: message.room, pending: false });
+    if (message.room.bhabhi) {
+      // A card game: the board is put away and the cards have their own queue.
+      if (state.game) {
+        reset();
+        setState({ game: null, animating: false, moving: null, flying: [] });
+      }
+      receiveCards(message.room, message.cards ?? [], batch.receivedAt);
+      return;
+    }
+    if (state.table) {
+      resetCards();
+      settleCards(message.room, batch.receivedAt);
+    }
     if (message.room.game === null) {
       // Back in the lobby: drop whatever was still playing.
       reset();

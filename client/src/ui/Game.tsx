@@ -16,7 +16,7 @@ import { CrownIcon, CubeIcon, ExitIcon, EyeIcon, HelpIcon, LockIcon, SoundIcon }
 import { Results } from './Results';
 import { RulesSheet } from './RulesSheet';
 
-export const ORDINAL = ['', '1st', '2nd', '3rd', '4th', '5th', '6th'];
+export const ORDINAL = ['', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th', '10th'];
 
 export function Game() {
   const game = useApp((s) => s.game)!;
@@ -324,7 +324,7 @@ function PlayerCard({ game, player, member, isMe, isTurn, deadline, turnTime }: 
 }
 
 /** A ring around the avatar that empties as the turn timer runs down. */
-function TimerRing({ deadline, total }: { deadline: number; total: number }) {
+export function TimerRing({ deadline, total }: { deadline: number; total: number }) {
   const left = Math.max(0, deadline - Date.now());
   const circumference = 2 * Math.PI * 46;
   const style = {
@@ -340,7 +340,7 @@ function TimerRing({ deadline, total }: { deadline: number; total: number }) {
   );
 }
 
-function Toasts() {
+export function Toasts() {
   const toasts = useApp((s) => s.toasts);
   return (
     <div className="toasts" aria-live="polite">

@@ -385,3 +385,145 @@ describe('playing', () => {
     });
   });
 });
+
+describe('the card game', () => {
+  /** Three people at a Bhabhi table and a fourth who only watches. */
+  async function cardTable(instances = 1) {
+    const kit = setup(instances);
+    const ann = await kit.join('ann');
+    await kit.act(ann, { type: 'game', kind: 'bhabhi' });
+    const bob = await kit.join('bob', instances - 1);
+    const cat = await kit.join('cat');
+    const dan = await kit.join('dan', instances - 1);
+    await kit.act(dan, { type: 'seat', seated: false });
+    await kit.act(ann, { type: 'start' });
+    return { ...kit, ann, bob, cat, dan };
+  }
+
+  const hands = (socket: FakeSocket) => socket.room.bhabhi!.players.map((player) => player.hand);
+
+  it('is picked by the host and seats up to ten', async () => {
+    const { join, act } = setup();
+    const ann = await join('ann');
+    const bob = await join('bob');
+    await act(bob, { type: 'game', kind: 'bhabhi' });
+    expect(ann.room.kind).toBe('ludo');
+    await act(ann, { type: 'game', kind: 'bhabhi' });
+    expect(ann.room.kind).toBe('bhabhi');
+    expect(ann.room.maxPlayers).toBe(10);
+
+    for (let i = 0; i < 12; i++) await act(ann, { type: 'addBot' });
+    const seated = ann.room.members.filter((m) => m.seated);
+    expect(seated).toHaveLength(10);
+    expect(new Set(seated.map((m) => m.color)).size).toBe(10);
+    expect(new Set(seated.map((m) => m.name)).size).toBe(10);
+  });
+
+  it('sends the spare players to watch when the host goes back to Ludo', async () => {
+    const { join, act } = setup();
+    const ann = await join('ann');
+    await act(ann, { type: 'game', kind: 'bhabhi' });
+    for (let i = 1; i < 8; i++) await join(`p${i}`);
+    await act(ann, { type: 'addBot' });
+    expect(ann.room.members.filter((m) => m.seated)).toHaveLength(9);
+
+    await act(ann, { type: 'game', kind: 'ludo' });
+    expect(ann.room.maxPlayers).toBe(6);
+    expect(ann.room.members.filter((m) => m.seated)).toHaveLength(6);
+    // The people stay, the bot that no longer fits goes.
+    expect(ann.room.members.filter((m) => !m.isBot)).toHaveLength(8);
+    expect(ann.room.members.some((m) => m.isBot)).toBe(false);
+  });
+
+  it('deals the pack and shows each player only their own hand', async () => {
+    const { ann, bob, cat, dan } = await cardTable();
+    expect(ann.room.game).toBeNull();
+    const table = ann.room.bhabhi!;
+    expect(table.players.map((player) => player.id)).toEqual(['ann', 'bob', 'cat']);
+    // The ace of spades has been led; the other 51 cards are in three hands.
+    expect(table.trick).toHaveLength(1);
+    expect(table.players.reduce((sum, player) => sum + player.count, 0)).toBe(51);
+
+    expect(hands(ann).map((hand) => hand !== null)).toEqual([true, false, false]);
+    expect(hands(bob).map((hand) => hand !== null)).toEqual([false, true, false]);
+    expect(hands(cat).map((hand) => hand !== null)).toEqual([false, false, true]);
+    expect(hands(dan)).toEqual([null, null, null]);
+    expect(hands(ann)[0]).toHaveLength(table.players[0].count);
+
+    // Between them the three hands are 51 different cards.
+    const all = [...hands(ann)[0]!, ...hands(bob)[1]!, ...hands(cat)[2]!];
+    expect(new Set(all).size).toBe(51);
+  });
+
+  it('never sends anyone a card they may not see', async () => {
+    const { ann, bob, cat, dan } = await cardTable(2);
+    for (let i = 0; i < 40 && ann.room.bhabhi?.phase === 'play'; i++) await vi.advanceTimersByTimeAsync(30_000);
+    for (const [socket, seat] of [[ann, 0], [bob, 1], [cat, 2], [dan, -1]] as const) {
+      for (const message of socket.messages) {
+        if (message.type === 'error' || !message.room.bhabhi || message.room.bhabhi.phase === 'over') continue;
+        message.room.bhabhi.players.forEach((player, p) => {
+          if (p !== seat) expect(player.hand).toBeNull();
+        });
+        // The room as the server keeps it, with every hand, is never sent.
+        expect(JSON.stringify(message)).not.toContain('"waste":[');
+      }
+    }
+  });
+
+  it('accepts a card only from the player on turn, and only one that follows suit', async () => {
+    const { ann, bob, cat, act } = await cardTable();
+    const table = ann.room.bhabhi!;
+    const sockets = [ann, bob, cat];
+    const onTurn = sockets[table.turn];
+    const other = sockets[(table.turn + 1) % 3];
+    const count = table.players[table.turn].count;
+
+    await act(other, { type: 'play', card: hands(other)[(table.turn + 1) % 3]![0] });
+    expect(ann.room.bhabhi!.trick).toHaveLength(1);
+
+    const mine = hands(onTurn)[table.turn]!;
+    const spades = mine.filter((card) => card < 13);
+    const wrong = mine.find((card) => card >= 13);
+    if (spades.length > 0 && wrong !== undefined) {
+      await act(onTurn, { type: 'play', card: wrong });
+      expect(ann.room.bhabhi!.trick).toHaveLength(1);
+    }
+    await act(onTurn, { type: 'play', card: spades[0] ?? mine[0] });
+    expect(ann.room.bhabhi!.trick).toHaveLength(2);
+    expect(ann.room.bhabhi!.players[table.turn].count).toBe(count - 1);
+
+    // Everyone was told which card it was.
+    const last = bob.messages.at(-1)!;
+    expect(last.type === 'state' && last.cards?.[0]).toEqual({ t: 'play', p: table.turn, card: spades[0] ?? mine[0] });
+  });
+
+  it('plays on by the clock to the end and names one Bhabhi', async () => {
+    const { ann, act } = await cardTable();
+    for (let i = 0; i < 400 && ann.room.bhabhi?.phase === 'play'; i++) await vi.advanceTimersByTimeAsync(30_000);
+    const table = ann.room.bhabhi!;
+    expect(table.phase).toBe('over');
+    expect(table.bhabhi).not.toBeNull();
+    expect(table.players.map((player) => player.place).sort()).toEqual([1, 2, 3]);
+    // At the end the cards the Bhabhi is left with are shown.
+    expect(table.players[table.bhabhi!].hand).toHaveLength(table.players[table.bhabhi!].count);
+
+    await act(ann, { type: 'start' });
+    expect(ann.room.bhabhi!.phase).toBe('play');
+    await act(ann, { type: 'lobby' });
+    expect(ann.room.bhabhi).toBeNull();
+    expect(ann.room.kind).toBe('bhabhi');
+  });
+
+  it('gives a reconnecting player their hand back', async () => {
+    const { ann, bob, join, leave } = await cardTable();
+    const before = hands(bob)[1];
+    await leave(bob);
+    expect(ann.member('bob')?.connected).toBe(false);
+    const again = await join('bob');
+    expect(again.messages[0].type).toBe('welcome');
+    const now = hands(again);
+    expect(now[0]).toBeNull();
+    expect(now[1]).not.toBeNull();
+    expect(now[1]!.every((card) => before!.includes(card))).toBe(true);
+  });
+});

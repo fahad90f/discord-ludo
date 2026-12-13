@@ -12,10 +12,12 @@
 
 import { randomUUID } from 'node:crypto';
 import type { ClientMessage, ServerMessage } from '../shared/protocol.js';
+import type { BhabhiEvent } from '../shared/bhabhi.js';
 import type { GameEvent } from '../shared/rules.js';
 import {
   type Held,
   type Profile,
+  type RoomEvent,
   type RoomState,
   createRoom,
   handle,
@@ -73,7 +75,7 @@ interface Local {
 /** What the store announces when a room changes. */
 interface Announcement {
   room: RoomState;
-  events: GameEvent[];
+  events: RoomEvent[];
 }
 
 interface Outcome<T> {
@@ -83,7 +85,18 @@ interface Outcome<T> {
   saved: boolean;
 }
 
-type Change<T> = (room: RoomState, now: number) => { events: GameEvent[]; result: T };
+type Change<T> = (room: RoomState, now: number) => { events: RoomEvent[]; result: T };
+
+/**
+ * The message telling `viewer` about a change. The room held here has every
+ * hand of a card game in it; what goes out has only the viewer's own.
+ */
+function stateFor(room: RoomState, events: RoomEvent[], viewer: string): ServerMessage {
+  const snap = snapshot(room, Date.now(), viewer);
+  return room.bhabhi
+    ? { type: 'state', room: snap, events: [], cards: events as BhabhiEvent[] }
+    : { type: 'state', room: snap, events: events as GameEvent[] };
+}
 
 /** Two instances rarely collide more than once; this is a backstop. */
 const MAX_ATTEMPTS = 8;
@@ -141,7 +154,7 @@ export class Hub {
         JSON.stringify({
           type: 'welcome',
           you: profile.id,
-          room: snapshot(room, Date.now()),
+          room: snapshot(room, Date.now(), profile.id),
           ...(renew ? { renew } : {}),
         } satisfies ServerMessage),
       );
@@ -149,13 +162,7 @@ export class Hub {
       const latest = local.latest;
       if (latest && latest.born === room.born && latest.seq > room.seq) {
         conn.seq = latest.seq;
-        ws.send(
-          JSON.stringify({
-            type: 'state',
-            room: snapshot(latest, Date.now()),
-            events: [],
-          } satisfies ServerMessage),
-        );
+        ws.send(JSON.stringify(stateFor(latest, [], profile.id)));
       }
       return session;
     } catch (error) {
@@ -288,16 +295,20 @@ export class Hub {
   }
 
   /** Send a state to every socket here that has not had it yet. */
-  private push(local: Local, room: RoomState, events: GameEvent[]): void {
-    let frame: string | undefined;
+  private push(local: Local, room: RoomState, events: RoomEvent[]): void {
+    // Everyone gets the same message, except the players of a card game:
+    // each of them is shown their own hand.
+    const holders = new Set(room.bhabhi?.players.map((player) => player.id));
+    const frames = new Map<string, string>();
     for (const conn of local.conns.values()) {
       if (!conn.ready || conn.born !== room.born || room.seq <= conn.seq) continue;
       conn.seq = room.seq;
-      frame ??= JSON.stringify({
-        type: 'state',
-        room: snapshot(room, Date.now()),
-        events,
-      } satisfies ServerMessage);
+      const viewer = holders.has(conn.memberId) ? conn.memberId : '';
+      let frame = frames.get(viewer);
+      if (frame === undefined) {
+        frame = JSON.stringify(stateFor(room, events, viewer));
+        frames.set(viewer, frame);
+      }
       if (conn.ws.readyState === conn.ws.OPEN) conn.ws.send(frame);
     }
   }

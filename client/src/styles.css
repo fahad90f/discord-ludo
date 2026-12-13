@@ -576,10 +576,65 @@ button:focus-visible,
   text-transform: uppercase;
 }
 
+/* The host picks the game here, where everyone else reads its name. */
+.game-tabs {
+  display: flex;
+  gap: 0.45rem;
+}
+
+.game-tab {
+  padding: 0.3rem 0.7rem 0.25rem;
+  border: 1px solid var(--edge-dim);
+  border-radius: 0.4rem;
+  background: var(--fill-dim);
+  color: var(--muted);
+  font-family: var(--display);
+  font-size: 1.15rem;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition:
+    border-color 0.15s,
+    color 0.15s,
+    box-shadow 0.15s;
+}
+
+.game-tab:hover {
+  border-color: var(--edge-lit);
+  color: #fff;
+}
+
+.game-tab.is-on {
+  border-color: var(--cyan);
+  background: rgba(14, 44, 66, 0.92);
+  color: #fff;
+  text-shadow: 0 0 0.8rem var(--cyan);
+  box-shadow:
+    0 0 0.9rem rgba(47, 230, 255, 0.4),
+    inset 0 0 0.7rem rgba(47, 230, 255, 0.18);
+  cursor: default;
+}
+
 .seats {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 0.5rem;
+}
+
+/* Ten seats for the card game: a little lower each, so they fit. */
+.lobby.is-cards .seats {
+  gap: 0.4rem;
+}
+
+.lobby.is-cards .seat {
+  height: 2.7rem;
+}
+
+.lobby.is-cards .seat-avatar {
+  width: 1.9rem;
+  height: 1.9rem;
 }
 
 .seat {
@@ -687,21 +742,33 @@ button:focus-visible,
   font-size: 0.9rem;
 }
 
-.swatches {
+.lobby-note .swatches {
   display: flex;
+  flex: 1;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 0.45rem;
+  min-width: 0;
+}
+
+/* Ten colours on one line. */
+.lobby.is-cards .lobby-note .swatches {
+  gap: 0.3rem 0.2rem;
+}
+
+.lobby-note .link-button {
+  flex: none;
+  white-space: nowrap;
 }
 
 .swatches-label {
-  margin-right: 0.3rem;
+  margin-right: 0.35rem;
 }
 
 .swatch {
   display: grid;
   place-items: center;
-  width: 1.55rem;
-  height: 1.55rem;
+  width: 1.4rem;
+  height: 1.4rem;
   padding: 0;
   border: 0;
   border-radius: 0.35rem;
@@ -802,6 +869,22 @@ button:focus-visible,
   grid-template-columns: 1fr 1fr;
   gap: 0.5rem 1.1rem;
   padding-bottom: 0.3rem;
+}
+
+.rules.is-single {
+  grid-template-columns: 1fr;
+}
+
+/* The game in two lines, for whoever has not played it. */
+.rules-brief {
+  padding-bottom: 0.35rem;
+  color: var(--muted);
+  font-size: 0.82rem;
+  line-height: 1.35;
+}
+
+.rules-brief b {
+  color: var(--text);
 }
 
 .rule {
